@@ -1,4 +1,0 @@
-source;share/sar_simulation/local_setup.bash
-source;share/sar_simulation/local_setup.dsv
-source;share/sar_simulation/local_setup.sh
-source;share/sar_simulation/local_setup.zsh

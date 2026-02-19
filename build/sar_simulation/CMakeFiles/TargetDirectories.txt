@@ -1,9 +1,0 @@
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/uninstall.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/sar_simulation_uninstall.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/test.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/edit_cache.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/rebuild_cache.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/list_install_components.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/install.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/install/local.dir
-/home/inigo/ros2_ws/build/sar_simulation/CMakeFiles/install/strip.dir
