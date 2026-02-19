@@ -1,0 +1,66 @@
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.4 (/opt/ros/jazzy/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found ament_lint_auto: 0.17.3 (/opt/ros/jazzy/share/ament_lint_auto/cmake)
+-- Configuring done (0.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/inigo/ros2_ws/build/sar_simulation
+-- Install configuration: ""
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/worlds
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/worlds/sar_world.sdf
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo11_propeller_cw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/vi_camera.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/firefly.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo9_propeller_ccw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/iris.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo11.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/ardrone.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo9.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/x3.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/vi_sensor.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/vi_camera.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo9_propeller_cw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/propeller_ccw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/hummingbird.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/neo11_propeller_ccw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/propeller_cw.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/vi_sensor.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/x3.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/meshes/pelican.dae
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/model.config
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/model.sdf
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails/5.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails/4.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails/1.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails/3.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/models/X3_UAV/thumbnails/2.jpg
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/ament_index/resource_index/package_run_dependencies/sar_simulation
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/ament_index/resource_index/parent_prefix_path/sar_simulation
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/environment/ament_prefix_path.sh
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/environment/ament_prefix_path.dsv
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/environment/path.sh
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/environment/path.dsv
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/local_setup.bash
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/local_setup.sh
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/local_setup.zsh
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/local_setup.dsv
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/package.dsv
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/ament_index/resource_index/packages/sar_simulation
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/cmake/sar_simulationConfig.cmake
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/cmake/sar_simulationConfig-version.cmake
+-- Installing: /home/inigo/ros2_ws/install/sar_simulation/share/sar_simulation/package.xml

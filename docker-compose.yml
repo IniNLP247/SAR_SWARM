@@ -1,0 +1,29 @@
+services:
+  sar_drone:
+    build: .
+    image: sar_swarm_v1
+    container_name: sar_drone_container
+    network_mode: host
+    ipc: host
+    privileged: true
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    volumes:
+      # Mount the ENTIRE workspace - this is the fix!
+      - .:/home/inigo/ros2_ws
+      # GUI Support
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /dev/dri:/dev/dri
+    stdin_open: true
+    tty: true
