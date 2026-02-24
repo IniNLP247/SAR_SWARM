@@ -1,2 +1,2 @@
 # SAR_SWARM
-SearchAndRescue aerial drone swarm project
+Search And Rescue aerial drone swarm project
