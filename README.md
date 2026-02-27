@@ -16,7 +16,7 @@
 - [x] Takeoff, loiter, landing state machine
 - [x] Live camera feed bridged to ROS2
 
-### Phase 3 — Perception 🔄
+### Phase 3 — Perception
 - [ ] YOLO integration on downward camera feed
 - [ ] Person detection with bounding boxes
 - [ ] GPS-tagged detection events
