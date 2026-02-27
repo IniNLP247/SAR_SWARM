@@ -33,6 +33,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'circle_flight = sar_bringup.circle_flight:main',
         ],
     },
 )

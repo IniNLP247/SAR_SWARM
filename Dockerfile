@@ -13,6 +13,15 @@ ENV NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
 ENV NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:+$NVIDIA_DRIVER_CAPABILITIES,}graphics
 ENV QT_X11_NO_MITSHM=1
 
+#(2.1) --- Install Micro XRCE-DDS Agent ---
+RUN git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/Micro-XRCE-DDS-Agent && \
+    cd /tmp/Micro-XRCE-DDS-Agent && \
+    mkdir build && cd build && \
+    cmake .. && \
+    make -j$(nproc) && \
+    sudo make install && \
+    sudo ldconfig /usr/local/lib/
+
 # ==========================================
 # 3. Install System Dependencies
 # ==========================================
@@ -33,7 +42,14 @@ RUN apt-get update && apt-get install -y \
 # 4. Install Python Libraries (YOLO)
 # ==========================================
 RUN pip3 install --break-system-packages --ignore-installed numpy \
-    opencv-python 
+    "numpy<2.0" \
+    opencv-python-headless \
+    ultralytics \
+    scipy \
+    transforms3d
+
+RUN pip3 install --break-system-packages \
+    torch torchvision --index-url https://download.pytorch.org/whl/cu121      
 
 # ==========================================
 # 5. Workspace Setup

@@ -3,6 +3,8 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, AppendEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
+
 
 def generate_launch_description():
     # Locate the Package
@@ -29,8 +31,22 @@ def generate_launch_description():
         ),
         launch_arguments={'gz_args': f'-r {world_file}'}.items(),
     )
+
+    bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        arguments=[
+            '/x500/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist',
+            '/x500/enable@std_msgs/msg/Bool@gz.msgs.Boolean',
+            '/clock@rosgraph_msgs/msg/Clock@gz.msgs.Clock',
+            '/world/forest/model/x500/link/camera_link/sensor/camera/image@sensor_msgs/msg/Image@gz.msgs.Image',
+            '/world/forest/model/x500/link/camera_link/sensor/camera/camera_info@sensor_msgs/msg/CameraInfo@gz.msgs.CameraInfo',
+        ],
+        output='screen'
+    )
     
     return LaunchDescription([
         set_gz_resource_path,
-        gz_sim
+        gz_sim,
+        bridge,
     ])
