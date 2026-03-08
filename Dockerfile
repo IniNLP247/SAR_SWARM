@@ -22,6 +22,14 @@ RUN git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/Micro-XR
     sudo make install && \
     sudo ldconfig /usr/local/lib/
 
+# =========================================
+# 2.2 enabling universe repositories
+#=====================================================================================================
+
+RUN apt-get update && apt-get install -y software-properties-common && \
+    add-apt-repository universe && \
+    rm -rf /var/lib/apt/lists/*
+
 # ==========================================
 # 3. Install System Dependencies
 # ==========================================
@@ -33,24 +41,32 @@ RUN apt-get update && apt-get install -y \
     ros-jazzy-teleop-twist-keyboard \
     python3-pip \
     python3-colcon-common-extensions \
+    python3.12-venv \
     wget \
     nano \
     git \
+    libgtk2.0-dev \
+    pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 # ==========================================
 # 4. Install Python Libraries (YOLO)
 # ==========================================
-RUN pip3 install --break-system-packages --ignore-installed numpy \
+RUN pip3 install --break-system-packages \
+    --retries 5 \
+    --timeout 120 \
     "numpy<2.0" \
-    opencv-python-headless \
+    opencv-python \
     ultralytics \
     scipy \
     transforms3d
 
 RUN pip3 install --break-system-packages \
-    torch torchvision --index-url https://download.pytorch.org/whl/cu121      
+    torch torchvision --index-url https://download.pytorch.org/whl/cu121  
+    
+RUN pip3 install --break-system-packages roboflow
 
+RUN pip3 install --break-system-packages --force-reinstall "numpy==1.26.4"
 # ==========================================
 # 5. Workspace Setup
 # ==========================================
