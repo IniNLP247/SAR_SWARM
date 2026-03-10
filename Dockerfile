@@ -64,7 +64,7 @@ RUN pip3 install --break-system-packages \
 RUN pip3 install --break-system-packages \
     torch torchvision --index-url https://download.pytorch.org/whl/cu121  
     
-RUN pip3 install --break-system-packages roboflow
+RUN pip3 install --break-system-packages --ignore-installed kiwisolver roboflow
 
 RUN pip3 install --break-system-packages --force-reinstall "numpy==1.26.4"
 # ==========================================
