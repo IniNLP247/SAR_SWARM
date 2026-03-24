@@ -3,6 +3,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, AppendEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+
 from launch_ros.actions import Node
 
 
@@ -41,12 +42,60 @@ def generate_launch_description():
             '/clock@rosgraph_msgs/msg/Clock@gz.msgs.Clock',
             '/world/forest/model/x500/link/camera_link/sensor/camera/image@sensor_msgs/msg/Image@gz.msgs.Image',
             '/world/forest/model/x500/link/camera_link/sensor/camera/camera_info@sensor_msgs/msg/CameraInfo@gz.msgs.CameraInfo',
+            '/x500/lidar@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
+            '/x500/lidar/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
+            '/x500/altitude@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
+            '/model/x500/pose@geometry_msgs/msg/Pose@gz.msgs.Pose',
+            '/x500/odometry@nav_msgs/msg/Odometry@gz.msgs.Odometry',
+            '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
         ],
         output='screen'
     )
-    
+
+    static_tf_map_odom = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
+        output='screen'
+    )
+
+    static_tf_base_lidar = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=[
+            '--x', '0.1', '--y', '0', '--z', '-0.06',
+            '--roll', '0', '--pitch', '0.4', '--yaw', '0',
+            '--frame-id', 'x500/base_link',
+            '--child-frame-id', 'x500/lidar_link',
+        ],
+        output='screen'
+    )
+
+    static_tf_base_altimeter = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=[
+            '--x', '0', '--y', '0', '--z', '-0.05',
+            '--roll', '0', '--pitch', '1.5707', '--yaw', '0',
+            '--frame-id', 'x500/base_link',
+            '--child-frame-id', 'x500/altimeter_link/rangefinder',
+        ],
+        output='screen'
+    )
+
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        arguments=['-d', os.path.join(pkg_sar_sim, 'config', 'drone_debug.rviz')],
+        output='screen'
+    )
+
     return LaunchDescription([
         set_gz_resource_path,
         gz_sim,
         bridge,
+        static_tf_map_odom,
+        static_tf_base_lidar,
+        static_tf_base_altimeter,
+        rviz,
     ])
