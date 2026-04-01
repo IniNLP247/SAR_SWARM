@@ -1,206 +1,202 @@
+#!/usr/bin/env python3
+import math
+import sys
+import threading
+
 import rclpy
 from rclpy.node import Node
-from geometry_msgs.msg import Twist
-from std_msgs.msg import Bool
-import sys
-import select
-import threading
-import math
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, DurabilityPolicy
+from sensor_msgs.msg import LaserScan
+from px4_msgs.msg import (
+    OffboardControlMode,
+    TrajectorySetpoint,
+    VehicleCommand,
+    VehicleLocalPosition,
+)
+
+HELP = """
+Commands:
+  vz <m/s>      climb rate (positive = up)
+  speed <m/s>   loiter horizontal speed
+  radius <m>    loiter circle radius
+  start         arm and fly
+  stop          disarm and stop
+  status        show current settings
+"""
+
+NAN = float('nan')
+
+# PX4 uXRCE-DDS uses best-effort QoS
+PX4_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.BEST_EFFORT,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=1,
+)
 
 
-class CircleFlight(Node):
+class DroneNode(Node):
     def __init__(self):
-        super().__init__('circle_flight')
+        super().__init__('drone_node')
 
-        self.cmd_pub = self.create_publisher(Twist, '/x500/cmd_vel', 10)
-        self.enable_pub = self.create_publisher(Bool, '/x500/enable', 10)
+        self._vz = 3.0
+        self._speed = 2.0
+        self._radius = 10.0
+        self._running = False
+        self._agl: float | None = None
+        self._heading: float = 0.0  # yaw in radians, NED (clockwise from north)
 
-        # Flight parameters (tunable)
-        self.radius = 10.0
-        self.speed = 2.0
-        self.takeoff_height = 10.0
-        self.takeoff_speed = 1.0
-        self.cruise_altitude_hold = 0.3
+        # Publishers → PX4
+        self._offboard_mode_pub = self.create_publisher(
+            OffboardControlMode, '/fmu/in/offboard_control_mode', PX4_QOS)
+        self._trajectory_pub = self.create_publisher(
+            TrajectorySetpoint, '/fmu/in/trajectory_setpoint', PX4_QOS)
+        self._vehicle_cmd_pub = self.create_publisher(
+            VehicleCommand, '/fmu/in/vehicle_command', PX4_QOS)
 
-        self.state = 'enabling'
-        self.takeoff_start = None
-        self.circle_start = None
-        self.landing_start = None
+        # Subscribers
+        self.create_subscription(
+            LaserScan, '/x500/altitude', self._rangefinder_cb, 10)
+        self.create_subscription(
+            VehicleLocalPosition, '/fmu/out/vehicle_local_position',
+            self._local_pos_cb, PX4_QOS)
 
-        self.timer = self.create_timer(0.1, self.loop)
+        # Control loop at 10 Hz — must publish offboard setpoints continuously
+        self.create_timer(0.1, self._loop)
 
-        # Start CLI in a background thread
-        self.cli_thread = threading.Thread(target=self.cli, daemon=True)
-        self.cli_thread.start()
+        print(HELP)
+        self._print_status()
 
-        self.get_logger().info('Circle flight node started')
-        self.print_help()
+        threading.Thread(target=self._stdin_reader, daemon=True).start()
 
-    def print_help(self):
-        print("""
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- SAR Drone Flight Controller
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- Commands:
-   land          → initiate landing now
-   takeoff       → takeoff and start loitering
-   set radius X  → set circle radius in meters
-   set speed X   → set forward speed in m/s
-   set alt X     → set takeoff altitude in meters
-   set vz X      → set altitude hold bias
-   status        → print current state and params
-   help          → show this menu
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-""")
+    # ------------------------------------------------------------------ #
+    # Callbacks
+    # ------------------------------------------------------------------ #
 
-    def cli(self):
-        while True:
-            try:
-                cmd = input('drone> ').strip().lower()
-            except EOFError:
-                break
+    def _rangefinder_cb(self, msg: LaserScan) -> None:
+        if msg.ranges and math.isfinite(msg.ranges[0]) and msg.ranges[0] > 0.0:
+            self._agl = msg.ranges[0]
 
-            if cmd == 'land':
-                if self.state in ('loiter', 'takeoff'):
-                    self.get_logger().info('Manual land command received')
-                    self.state = 'landing'
-                    self.landing_start = self.get_clock().now().nanoseconds / 1e9
-                else:
-                    print(f'Cannot land from state: {self.state}')
+    def _local_pos_cb(self, msg: VehicleLocalPosition) -> None:
+        self._heading = msg.heading  # radians, NED convention
 
-            elif cmd == 'takeoff':
-                if self.state == 'idle':
-                    self.state = 'enabling'
-                else:
-                    print(f'Already in state: {self.state}')
+    # ------------------------------------------------------------------ #
+    # CLI
+    # ------------------------------------------------------------------ #
 
-            elif cmd.startswith('set radius'):
-                parts = cmd.split()
-                if len(parts) < 3:
-                    try:
-                        val = input('  radius (m): ')
-                        self.radius = float(val)
-                        print(f'Radius set to {self.radius} m')
-                    except ValueError:
-                        print('Invalid value')
-                else:
-                    try:
-                        self.radius = float(parts[-1])
-                        print(f'Radius set to {self.radius} m')
-                    except ValueError:
-                        print('Usage: set radius 10.0')
+    def _stdin_reader(self) -> None:
+        for line in sys.stdin:
+            self._handle(line.strip())
 
-            elif cmd.startswith('set speed'):
-                parts = cmd.split()
-                if len(parts) < 3:
-                    try:
-                        val = input('  speed (m/s): ')
-                        self.speed = float(val)
-                        print(f'Speed set to {self.speed} m/s')
-                    except ValueError:
-                        print('Invalid value')
-                else:
-                    try:
-                        self.speed = float(parts[-1])
-                        print(f'Speed set to {self.speed} m/s')
-                    except ValueError:
-                        print('Usage: set speed 2.0')
+    def _handle(self, line: str) -> None:
+        if not line:
+            return
+        parts = line.split()
+        cmd = parts[0].lower()
 
-            elif cmd.startswith('set alt'):
-                parts = cmd.split()
-                if len(parts) < 3:
-                    try:
-                        val = input('  altitude (m): ')
-                        self.takeoff_height = float(val)
-                        print(f'Altitude set to {self.takeoff_height} m')
-                    except ValueError:
-                        print('Invalid value')
-                else:
-                    try:
-                        self.takeoff_height = float(parts[-1])
-                        print(f'Altitude set to {self.takeoff_height} m')
-                    except ValueError:
-                        print('Usage: set alt 10.0')
+        if cmd == 'start':
+            self._running = True
+            self._arm_and_offboard()
+            print('[>] Started.')
+        elif cmd == 'stop':
+            self._running = False
+            self._disarm()
+            print('[>] Stopped.')
+        elif cmd == 'vz' and len(parts) == 2:
+            self._vz = float(parts[1])
+            print(f'[✓] vz = {self._vz} m/s')
+        elif cmd == 'speed' and len(parts) == 2:
+            self._speed = float(parts[1])
+            print(f'[✓] speed = {self._speed} m/s')
+        elif cmd == 'radius' and len(parts) == 2:
+            self._radius = float(parts[1])
+            print(f'[✓] radius = {self._radius} m')
+        elif cmd == 'status':
+            self._print_status()
+        else:
+            print('[!] Unknown command.')
 
-            elif cmd.startswith('set vz'):
-                parts = cmd.split()
-                if len(parts) < 3:
-                    try:
-                        val = input('  vz bias (m/s): ')
-                        self.cruise_altitude_hold = float(val)
-                        print(f'Alt hold bias set to {self.cruise_altitude_hold} m/s')
-                    except ValueError:
-                        print('Invalid value')
-                else:
-                    try:
-                        self.cruise_altitude_hold = float(parts[-1])
-                        print(f'Alt hold bias set to {self.cruise_altitude_hold} m/s')
-                    except ValueError:
-                        print('Usage: set vz 0.3')
+    def _print_status(self) -> None:
+        agl = f'{self._agl:.1f} m' if self._agl is not None else 'N/A'
+        print(f'  running={self._running}  AGL={agl}')
+        print(f'  vz={self._vz} m/s  speed={self._speed} m/s  radius={self._radius} m')
 
-            elif cmd == 'status':
-                print(f"""
-  State:      {self.state}
-  Radius:     {self.radius} m
-  Speed:      {self.speed} m/s
-  Altitude:   {self.takeoff_height} m
-  Alt hold:   {self.cruise_altitude_hold} m/s
-""")
-            elif cmd == 'help':
-                self.print_help()
+    # ------------------------------------------------------------------ #
+    # PX4 commands
+    # ------------------------------------------------------------------ #
 
-            else:
-                print(f'Unknown command: "{cmd}". Type help for options.')
+    def _publish_vehicle_command(self, command: int,
+                                  param1: float = 0.0,
+                                  param2: float = 0.0) -> None:
+        cmd = VehicleCommand()
+        cmd.timestamp = int(self.get_clock().now().nanoseconds / 1000)
+        cmd.command = command
+        cmd.param1 = param1
+        cmd.param2 = param2
+        cmd.target_system = 1
+        cmd.target_component = 1
+        cmd.source_system = 1
+        cmd.source_component = 1
+        cmd.from_external = True
+        self._vehicle_cmd_pub.publish(cmd)
 
-    def enable(self):
-        msg = Bool()
-        msg.data = True
-        self.enable_pub.publish(msg)
+    def _arm_and_offboard(self) -> None:
+        # The _loop timer is already publishing OffboardControlMode at 10 Hz,
+        # satisfying PX4's requirement before the mode switch.
+        # Switch to offboard mode (MAV_CMD_DO_SET_MODE, custom mode 6)
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_DO_SET_MODE, param1=1.0, param2=6.0)
+        # Arm
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, param1=1.0)
 
-    def send_vel(self, vx=0.0, vy=0.0, vz=0.0, yaw_rate=0.0):
-        msg = Twist()
-        msg.linear.x = vx
-        msg.linear.y = vy
-        msg.linear.z = vz
-        msg.angular.z = yaw_rate
-        self.cmd_pub.publish(msg)
+    def _disarm(self) -> None:
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, param1=0.0)
 
-    def loop(self):
-        now = self.get_clock().now().nanoseconds / 1e9
+    # ------------------------------------------------------------------ #
+    # Control loop
+    # ------------------------------------------------------------------ #
 
-        if self.state == 'enabling':
-            self.enable()
-            self.state = 'takeoff'
-            self.takeoff_start = now
-            self.get_logger().info('Taking off!')
+    def _loop(self) -> None:
+        # OffboardControlMode must be published continuously at >2 Hz
+        ocm = OffboardControlMode()
+        ocm.timestamp = int(self.get_clock().now().nanoseconds / 1000)
+        ocm.position = False
+        ocm.velocity = True
+        ocm.acceleration = False
+        ocm.attitude = False
+        ocm.body_rate = False
+        self._offboard_mode_pub.publish(ocm)
 
-        elif self.state == 'takeoff':
-            elapsed = now - self.takeoff_start
-            if elapsed < self.takeoff_height / self.takeoff_speed:
-                self.send_vel(vz=self.takeoff_speed)
-            else:
-                self.get_logger().info(f'Reached {self.takeoff_height}m — loitering. Type "land" to land.')
-                self.state = 'loiter'
-                self.circle_start = now
+        sp = TrajectorySetpoint()
+        sp.timestamp = int(self.get_clock().now().nanoseconds / 1000)
+        sp.position = [NAN, NAN, NAN]   # unused — velocity mode
+        sp.acceleration = [NAN, NAN, NAN]
+        sp.yaw = NAN
 
-        elif self.state == 'loiter':
-            yaw_rate = self.speed / self.radius
-            self.send_vel(vx=self.speed, vz=self.cruise_altitude_hold, yaw_rate=yaw_rate)
+        if not self._running:
+            # Hover in place
+            sp.velocity = [0.0, 0.0, 0.0]
+            sp.yawspeed = 0.0
+        else:
+            # Loiter circle: body-frame forward velocity rotated into NED world frame
+            # using the drone's current heading from VehicleLocalPosition.
+            # NED convention: x=north, y=east, z=down  (z positive = descending)
+            yaw_rate = self._speed / self._radius if self._radius > 0.0 else 0.0
+            sp.velocity = [
+                self._speed * math.cos(self._heading),   # vx NED
+                self._speed * math.sin(self._heading),   # vy NED
+                -self._vz,                               # vz NED (negative = climbing)
+            ]
+            sp.yawspeed = yaw_rate  # rad/s, positive = clockwise in NED
 
-        elif self.state == 'landing':
-            elapsed = now - self.landing_start
-            if elapsed < self.takeoff_height / self.takeoff_speed:
-                self.send_vel(vz=-self.takeoff_speed)
-            else:
-                self.get_logger().info('Landed.')
-                self.send_vel()
-                self.state = 'idle'
-                self.timer.cancel()
+        self._trajectory_pub.publish(sp)
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = CircleFlight()
+    node = DroneNode()
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()

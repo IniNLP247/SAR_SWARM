@@ -1,29 +1,31 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, AppendEnvironmentVariable
+from launch.actions import IncludeLaunchDescription, AppendEnvironmentVariable, ExecuteProcess, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 from launch_ros.actions import Node
+
+PX4_DIR = '/home/inigo/ros2_ws/PX4-Autopilot/PX4-Autopilot/build/px4_sitl_default'
 
 
 def generate_launch_description():
     # Locate the Package
     pkg_sar_sim = get_package_share_directory('sar_simulation')
-    
+
     # Define the Path to the World File
     world_file = os.path.join(pkg_sar_sim, 'worlds', 'forest_world.sdf')
-    
+
     # Define the Path to the Models
     gz_models_path = os.path.join(pkg_sar_sim, 'models')
     gz_worlds_path = os.path.join(pkg_sar_sim, 'worlds')
-    
+
     # Inject the Path into Gazebo's Environment
     set_gz_resource_path = AppendEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH',
         value=[gz_models_path, ':', gz_worlds_path]
     )
-    
+
     # Find the Gazebo Launch file
     pkg_ros_gz_sim = get_package_share_directory('ros_gz_sim')
     gz_sim = IncludeLaunchDescription(
@@ -33,12 +35,12 @@ def generate_launch_description():
         launch_arguments={'gz_args': f'-r {world_file}'}.items(),
     )
 
+    # Bridge only the topics not handled by PX4
+    # (imu, navsat, odometry, cmd_vel, enable are now owned by PX4)
     bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
         arguments=[
-            '/x500/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist',
-            '/x500/enable@std_msgs/msg/Bool@gz.msgs.Boolean',
             '/clock@rosgraph_msgs/msg/Clock@gz.msgs.Clock',
             '/world/forest/model/x500/link/camera_link/sensor/camera/image@sensor_msgs/msg/Image@gz.msgs.Image',
             '/world/forest/model/x500/link/camera_link/sensor/camera/camera_info@sensor_msgs/msg/CameraInfo@gz.msgs.CameraInfo',
@@ -46,7 +48,6 @@ def generate_launch_description():
             '/x500/lidar/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
             '/x500/altitude@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
             '/model/x500/pose@geometry_msgs/msg/Pose@gz.msgs.Pose',
-            '/x500/odometry@nav_msgs/msg/Odometry@gz.msgs.Odometry',
             '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
         ],
         output='screen'
@@ -90,6 +91,31 @@ def generate_launch_description():
         output='screen'
     )
 
+    # MicroXRCE-DDS Agent — bridges PX4 uXRCE-DDS to ROS2
+    # Starts immediately; waits passively until PX4 connects
+    micro_xrce_agent = ExecuteProcess(
+        cmd=['MicroXRCEAgent', 'udp4', '-p', '8888'],
+        output='screen'
+    )
+
+    # PX4 SITL — attaches to the already-spawned x500 model in Gazebo
+    # (PX4_GZ_MODEL_NAME prevents PX4 from spawning a second drone)
+    # Delayed 60 s to allow the large forest world to fully load
+    px4_sitl = ExecuteProcess(
+        cmd=[
+            'bash', '-c',
+            f'source {PX4_DIR}/rootfs/gz_env.sh && '
+            f'{PX4_DIR}/bin/px4 {PX4_DIR}/etc -s etc/init.d-posix/rcS'
+        ],
+        cwd=f'{PX4_DIR}/rootfs',
+        additional_env={
+            'PX4_GZ_MODEL_NAME': 'x500',
+            'PX4_SIM_MODEL':     'gz_x500_mono_cam_down',
+            'PX4_SIMULATOR':     'gz',
+        },
+        output='screen'
+    )
+
     return LaunchDescription([
         set_gz_resource_path,
         gz_sim,
@@ -98,4 +124,6 @@ def generate_launch_description():
         static_tf_base_lidar,
         static_tf_base_altimeter,
         rviz,
+        micro_xrce_agent,
+        TimerAction(period=60.0, actions=[px4_sitl]),
     ])

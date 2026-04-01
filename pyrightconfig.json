@@ -1,0 +1,8 @@
+{
+  "venvPath": "/home/inigo/ros2_ws/install",
+  "extraPaths": [
+    "/home/inigo/ros2_ws/install/px4_msgs/lib/python3.12/site-packages",
+    "/opt/ros/jazzy/lib/python3.12/site-packages",
+    "/opt/ros/jazzy/local/lib/python3.12/dist-packages"
+  ]
+}

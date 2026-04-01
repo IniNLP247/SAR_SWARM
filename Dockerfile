@@ -47,6 +47,14 @@ RUN apt-get update && apt-get install -y \
     git \
     libgtk2.0-dev \
     pkg-config \
+    libgstreamer1.0-dev \
+    libgstreamer-plugins-base1.0-dev \
+    gstreamer1.0-plugins-base \
+    gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-bad \
+    gstreamer1.0-plugins-ugly \
+    gstreamer1.0-libav \
+    gstreamer1.0-tools \
     && rm -rf /var/lib/apt/lists/*
 
 # ==========================================
@@ -59,7 +67,10 @@ RUN pip3 install --break-system-packages \
     opencv-python \
     ultralytics \
     scipy \
-    transforms3d
+    transforms3d \
+    kconfiglib \
+    jsonschema \
+    pyros-genmsg
 
 RUN pip3 install --break-system-packages \
     torch torchvision --index-url https://download.pytorch.org/whl/cu121  
@@ -68,15 +79,23 @@ RUN pip3 install --break-system-packages --ignore-installed kiwisolver roboflow
 
 RUN pip3 install --break-system-packages --force-reinstall "numpy==1.26.4"
 # ==========================================
-# 5. Workspace Setup
+# 5. PX4 Autopilot
+# ==========================================
+RUN git clone https://github.com/PX4/PX4-Autopilot.git --recursive /opt/PX4-Autopilot && \
+    cd /opt/PX4-Autopilot && \
+    make px4_sitl
+
+# ==========================================
+# 6. Workspace Setup
 # ==========================================
 WORKDIR /home/inigo/ros2_ws
 RUN mkdir -p /home/inigo/ros2_ws/src
 
 # ==========================================
-# 6. Auto-source ROS
+# 7. Auto-source ROS
 # ==========================================
-RUN echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc
+RUN echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc && \
+    echo "export GZ_SIM_RESOURCE_PATH=/home/inigo/ros2_ws/sar_simulation/models:\$GZ_SIM_RESOURCE_PATH" >> ~/.bashrc
 
 
 #Colored PS1 prompt
