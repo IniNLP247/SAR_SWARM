@@ -42,7 +42,7 @@
 
 ---
 **Simulation:** ROS2 Jazzy + Gazebo Harmonic  
-**Detection:** YOLOv8  
+**Detection:** RF-DETR -> YOLO26n  
 **Platform:** X500 quadrotor  
 **Scenario:** Forested area (later deep ocean search)
 
