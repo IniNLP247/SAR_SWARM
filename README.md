@@ -48,6 +48,8 @@
 
 ---
 # Running procedure (after performing docker compose up -d --build)
+- **docker compose up -d --build**
+- **docker exec -it sar_drone_container /bin/bash**
 - **source install/setup.bash(in both terminals before running any ros2)**                                                                               
 - **ros2 launch sar_bringup forest_sim.launch.py(Terminal 1)**
 - **ros2 run sar_perception movement(Terminal 2)** 
