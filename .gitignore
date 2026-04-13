@@ -51,3 +51,13 @@ qtcreator-*
 # Catkin custom files
 CATKIN_IGNORE
 log/
+
+# PX4 — cloned and built inside the Docker image, not tracked
+PX4-Autopilot/
+
+# Python virtual environments
+.venv/
+roboflow-env/
+
+# YOLO model weights
+*.pt

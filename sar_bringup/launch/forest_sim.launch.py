@@ -98,6 +98,14 @@ def generate_launch_description():
         output='screen'
     )
 
+    # GCS heartbeat — satisfies PX4's "No connection to GCS" preflight check
+    # PX4's MAVLink GCS link listens on UDP 18570
+    gcs_heartbeat = ExecuteProcess(
+        cmd=['python3', os.path.join(
+            get_package_share_directory('sar_bringup'), 'scripts', 'gcs_heartbeat.py')],
+        output='screen'
+    )
+
     # PX4 SITL — attaches to the already-spawned x500 model in Gazebo
     # (PX4_GZ_MODEL_NAME prevents PX4 from spawning a second drone)
     # Delayed 60 s to allow the large forest world to fully load
@@ -109,9 +117,11 @@ def generate_launch_description():
         ],
         cwd=f'{PX4_DIR}/rootfs',
         additional_env={
-            'PX4_GZ_MODEL_NAME': 'x500',
-            'PX4_SIM_MODEL':     'gz_x500_mono_cam_down',
-            'PX4_SIMULATOR':     'gz',
+            'PX4_GZ_MODEL_NAME':  'x500',
+            'PX4_SIM_MODEL':      'gz_x500_mono_cam_down',
+            'PX4_SIMULATOR':      'gz',
+            'PX4_GZ_WORLD':       'forest',
+            'PX4_GZ_STANDALONE':  '1',
         },
         output='screen'
     )
@@ -125,5 +135,6 @@ def generate_launch_description():
         static_tf_base_altimeter,
         rviz,
         micro_xrce_agent,
+        gcs_heartbeat,
         TimerAction(period=60.0, actions=[px4_sitl]),
     ])

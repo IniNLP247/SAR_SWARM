@@ -70,7 +70,8 @@ RUN pip3 install --break-system-packages \
     transforms3d \
     kconfiglib \
     jsonschema \
-    pyros-genmsg
+    pyros-genmsg \
+    pymavlink
 
 RUN pip3 install --break-system-packages \
     torch torchvision --index-url https://download.pytorch.org/whl/cu121  
