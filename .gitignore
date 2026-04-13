@@ -59,5 +59,8 @@ PX4-Autopilot/
 .venv/
 roboflow-env/
 
+# Project website — tracked separately
+webpage/
+
 # YOLO model weights
 *.pt
