@@ -63,7 +63,7 @@ RUN apt-get update && apt-get install -y \
 RUN pip3 install --break-system-packages \
     --retries 5 \
     --timeout 120 \
-    "numpy<2.0" \
+    "numpy<2" \
     opencv-python \
     ultralytics \
     scipy \
@@ -75,16 +75,21 @@ RUN pip3 install --break-system-packages \
 
 RUN pip3 install --break-system-packages \
     torch torchvision --index-url https://download.pytorch.org/whl/cu121  
-    
-RUN pip3 install --break-system-packages --ignore-installed kiwisolver roboflow
-
-RUN pip3 install --break-system-packages --force-reinstall "numpy==1.26.4"
 # ==========================================
 # 5. PX4 Autopilot
 # ==========================================
-RUN git clone https://github.com/PX4/PX4-Autopilot.git --recursive /opt/PX4-Autopilot && \
-    cd /opt/PX4-Autopilot && \
-    make px4_sitl
+RUN git config --global http.postBuffer 524288000 && \
+    git config --global http.lowSpeedTime 300 && \
+    git clone \
+        --depth 1 \
+        --recurse-submodules \
+        --shallow-submodules \
+        -j8 \
+        https://github.com/PX4/PX4-Autopilot.git \
+        /opt/PX4-Autopilot
+
+RUN cd /opt/PX4-Autopilot && \
+    DONT_RUN=1 make px4_sitl
 
 # ==========================================
 # 6. Workspace Setup
