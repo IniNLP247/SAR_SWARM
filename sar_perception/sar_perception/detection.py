@@ -3,13 +3,11 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge
 import cv2
-from roboflow import Roboflow
-import os
 import time
-import tempfile
+import ultralytics
+from ultralytics.models import YOLO
 import threading
 from concurrent.futures import ThreadPoolExecutor
-
 
 class PersonDetection(Node):
     def __init__(self):
@@ -17,18 +15,24 @@ class PersonDetection(Node):
 
         self.bridge = CvBridge()
         self.frames_received = 0
-        self.last_inference = 0
-        self.inference_interval = 0.3
+        self.last_inference_time = 0.0
+        self.inference_interval = 0.3 # 3Hz inference
+        
+        # Threading for non-blocking inference
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._inflight = None
         self._lock = threading.Lock()
-        self._last_preds = []
-        self._last_infer_ms = None
+        
+        # Storage for last known results to draw on every frame
+        self._last_results = None
+        self._last_infer_ms = 0.0
 
-        rf = Roboflow(api_key=os.environ.get('ROBOFLOW_API_KEY', 'gs0RDAcdOh4HO23i6jhw'))
-        project = rf.workspace().project("sar-top-down-detection")
-        self.model = project.version("1").model
+        # Load Local Model
+        model_path = '/home/inigo/ros2_ws/best.pt'
+        self.get_logger().info(f'Loading local model from {model_path}...')
+        self.model = YOLO(model_path)
 
+        # Gazebo Forest Camera Topic
         self.sub = self.create_subscription(
             Image,
             '/world/forest/model/x500/link/camera_link/sensor/camera/image',
@@ -37,81 +41,75 @@ class PersonDetection(Node):
         )
         self.pub = self.create_publisher(Image, '/person_detection/annotated', 10)
 
-        self.get_logger().info('Person detection node started')
+        self.get_logger().info('Local YOLO Detection Node Started')
 
-    def _infer_roboflow(self, frame_bgr):
+    def _run_inference(self, frame_bgr):
+        """Runs local YOLO inference on a numpy array."""
         t0 = time.monotonic()
-        # Roboflow SDK expects a filepath.
-        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=True) as f:
-            cv2.imwrite(f.name, frame_bgr)
-            results = self.model.predict(f.name, confidence=40).json()
-        preds = results.get("predictions", [])
+        # Direct inference on the frame. No tempfiles needed!
+        # stream=True is more memory efficient for video
+        results = self.model.predict(
+            source=frame_bgr, 
+            conf=0.40, 
+            imgsz=1088, 
+            device=0, # Use RTX 3060
+            verbose=False
+        )
         infer_ms = (time.monotonic() - t0) * 1000.0
-        return preds, infer_ms
+        return results[0], infer_ms
 
     def image_callback(self, msg):
-        # Use monotonic time for throttling so inference cannot stall if ROS time
-        # is paused (e.g., use_sim_time enabled but /clock not advancing).
         now = time.monotonic()
         self.frames_received += 1
-        if self.frames_received in (1, 10, 30) or (self.frames_received % 60) == 0:
-            self.get_logger().info(
-                f"Received camera frames: {self.frames_received} (encoding={msg.encoding}, {msg.width}x{msg.height})"
-            )
+        
+        # Convert ROS Image to OpenCV
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
 
-        # Always consume finished inference, even on frames where we skip starting a new one.
+        # 1. Process Finished Inference
         with self._lock:
             if self._inflight is not None and self._inflight.done():
                 try:
-                    preds, infer_ms = self._inflight.result()
-                    self._last_preds = preds
-                    self._last_infer_ms = infer_ms
-                    self.get_logger().info(f"Roboflow preds={len(preds)} infer_ms={infer_ms:.0f}")
+                    res, ms = self._inflight.result()
+                    if res is not None and hasattr(res, 'boxes'):
+                        self._last_results = res
+                        self._last_infer_ms = ms
+                        # Using .__len__() or checking boxes directly
+                        count = len(res.boxes) if res.boxes is not None else 0
+                        self.get_logger().info(f"Targets: {count} | {ms:.1f}ms")
                 except Exception as e:
-                    self.get_logger().warn(f'Inference error: {e}')
+                    self.get_logger().error(f'Inference Error: {e}')
                 finally:
                     self._inflight = None
 
-        # Start a new inference on a timer.
-        if now - self.last_inference >= self.inference_interval:
-            self.last_inference = now
+        # 2. Trigger New Inference (Throttled)
+        if now - self.last_inference_time >= self.inference_interval:
             with self._lock:
                 if self._inflight is None:
-                    self._inflight = self._executor.submit(self._infer_roboflow, frame.copy())
+                    self.last_inference_time = now
+                    # Pass a copy to avoid race conditions if the frame is modified
+                    self._inflight = self._executor.submit(self._run_inference, frame.copy())
 
-        # Draw most recent predictions (even on frames where we skip inference).
-        preds = self._last_preds
-        for pred in preds:
-            try:
-                x, y, w, h = int(pred['x']), int(pred['y']), int(pred['width']), int(pred['height'])
-                conf = float(pred.get('confidence', 0.0))
-                label = pred.get('class', 'person')
-                cv2.rectangle(frame, (x - w//2, y - h//2), (x + w//2, y + h//2), (0, 255, 0), 2)
-                cv2.putText(
-                    frame,
-                    f"{label} {conf:.2f}",
-                    (x - w//2, y - h//2 - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.5,
-                    (0, 255, 0),
-                    2
-                )
-            except Exception:
-                continue
+        # 3. Draw Results (Using built-in Ultralytics plot or manual CV2)
+        if self._last_results is not None:
+            # We use the results.plot() utility for easy visualization
+            # Or you can iterate results.boxes for manual control (x1, y1, x2, y2)
+            frame = self._last_results.plot() 
 
+        # 4. Publish Annotated Frame
         annotated_msg = self.bridge.cv2_to_imgmsg(frame, encoding='bgr8')
         annotated_msg.header = msg.header
         self.pub.publish(annotated_msg)
 
-
 def main(args=None):
     rclpy.init(args=args)
     node = PersonDetection()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
 
 if __name__ == '__main__':
     main()
