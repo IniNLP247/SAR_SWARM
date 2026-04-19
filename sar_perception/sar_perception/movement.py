@@ -19,7 +19,7 @@ PX4_QOS = QoSProfile(
 # Ticks at 10 Hz
 PREFLIGHT_TICKS = 10  # 10 s — let EKF2 fully converge before arming
 ARMING_TICKS    = 20   # 2 s  — repeat arm + mode-switch commands for reliability
-CLIMB_RATE      = 2.0  # m/s upward
+CLIMB_RATE      = 0.5  # m/s upward
 
 
 class ClimbHoverNode(Node):

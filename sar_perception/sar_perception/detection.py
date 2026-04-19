@@ -50,8 +50,8 @@ class PersonDetection(Node):
         # stream=True is more memory efficient for video
         results = self.model.predict(
             source=frame_bgr, 
-            conf=0.40, 
-            imgsz=1088, 
+            conf=0.20, 
+            imgsz=1024, 
             device=0, # Use RTX 3060
             verbose=False
         )

@@ -88,3 +88,147 @@ Here's a clear breakdown for your setup (Gazebo native sim, no PX4, LiDAR workin
   The GPS + EKF stack gives you global initialization; SLAM gives you relative continuity. They complement each other perfectly for your SAR use case.
 
   ---
+
+
+
+
+  --- NOTICE ---
+  To enabled claude cli, perform "curl -fsSL https://claude.ai/install.sh | bash" within a separate terminal within the workspace
+
+
+  --- FUTURE FLIGHT CONTROL INFO ---
+  ● Exactly. Each sensor or peripheral you add physically to the board maps to changes across these files:                                                                          
+                                                                                                                                                                                
+  A new IMU (e.g. ICM-42688P via SPI):                                                                                                                                            
+  - default.px4board — add CONFIG_DRIVERS_IMU_INVENSENSE_ICM42688P=y
+  - board_config.h — add the SPI bus/CS pin definitions                                                                                                                           
+  - src/CMakeLists.txt — add spi.cpp to compile        
+  - src/spi.cpp — new file describing which devices are on which SPI bus                                                                                                          
+                                                                                                                                                                                  
+  A barometer (e.g. BMP388 via I2C):                                                                                                                                              
+  - default.px4board — add CONFIG_DRIVERS_BAROMETER_BMP388=y                                                                                                                      
+  - board_config.h — add I2C bus pin definitions                                                                                                                                  
+  - src/CMakeLists.txt — add i2c.cpp                                                                                                                                              
+  - src/i2c.cpp — new file describing the I2C bus
+                                                                                                                                                                                  
+  GPS via UART:
+  - default.px4board — add CONFIG_DRIVERS_GPS=y and CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS0"                                                                                         
+  - defconfig — enable the corresponding UART, e.g. CONFIG_STM32H7_USART1=y                                                                                                       
+  - board.h — add the TX/RX GPIO pin defines for that UART                 
+                                                                                                                                                                                  
+  So the pattern is always the same:                                                                                                                                              
+  1. Enable the driver in default.px4board                                                                                                                                        
+  2. Define the pins in board_config.h and board.h                                                                                                                                
+  3. Enable the peripheral in defconfig                                                                                                                                           
+  4. Add the init code in src/                                                                                                                                                    
+                              
+  When you eventually build the real flight controller around the H753ZI, you'll be coming back to these exact files.
+
+
+--- HITL BRING-UP SESSION (2026-04-17) ---
+
+  Goal: Get PX4 running on the STM32H753ZI (Nucleo-H753ZI) for Hardware-In-The-Loop simulation.
+
+  COMPLETED:
+
+  1. Board Support Package (BSP) created at:
+       boards/px4/nucleo-h753zi/
+     Files: default.px4board, board_config.h, board.h, init.cpp, usb.c, script.ld,
+            nuttx-config/nsh/defconfig
+
+  2. Key defconfig fixes applied (all required rm -rf + rebuild):
+     - CONFIG_NSH_NESTDEPTH=16        — PX4 rcS scripts nest deeper than NuttX default of 3
+     - CONFIG_BUILTIN=y               — registers PX4 modules as NSH shell commands
+     - CONFIG_NSH_BUILTIN_APPS=y      — allows modules to be called from the shell
+     - CONFIG_HAVE_CXX=y              — C++ static constructors were never running (caused
+     - CONFIG_HAVE_CXXINITIALIZE=y      null vtable HardFault in DynamicSparseLayer)
+     - CONFIG_NSH_ARCHINIT=y          — NSH was never calling boardctl(BOARDIOC_INIT),
+                                        so board_app_initialize() never ran
+     - CONFIG_SCHED_HPWORK/LPWORK     — work queues needed for px4_reboot_request and
+                                        shutdown hooks (guarded by CONFIG_SCHED_WORKQUEUE)
+     - CONFIG_PIPES=y                 — pipe() syscall for MavlinkShell
+     - CONFIG_SCHED_WAITPID=y         — task waiting
+     - CONFIG_MM_REGIONS=1            — =4 caused bus fault in mm_initialize (D2 SRAM
+                                        banks on different bus, not ready at heap init)
+     - CONFIG_PRIORITY_INHERITANCE=y  — mutex correctness
+     - CONFIG_PTHREAD_MUTEX_ROBUST=y
+     - CONFIG_FS_PROCFS=y             — px4_platform_init() mounts /proc
+     - CONFIG_FS_BINFS=y              — px4_platform_init() mounts /bin
+     - CONFIG_NSH_ARGCAT/CMDPARMS/    — fixed "param: too many arguments" NSH errors
+       VARS/MAXARGUMENTS/LINELEN
+     - CONFIG_SYSTEM_CDCACM=y         — enables sercon + cdcacm_autostart USB CDC path
+     - CONFIG_USBDEV_BUSPOWERED=y     — USB descriptor was malformed without power config
+     - CONFIG_USBDEV_MAXPOWER=500
+     - CONFIG_OTG_ID_GPIO_DISABLE=y   — ID pin floating on CN13, force device mode
+     - CONFIG_CDCACM_VENDORID/        — valid USB descriptors required for host enumeration
+       PRODUCTID/VENDORSTR/PRODUCTSTR
+     - CONFIG_DEBUG_HARDFAULT_ALERT=y — better crash dumps
+
+  3. init.cpp fixes:
+     - Added px4_platform_init() call in board_app_initialize()
+       (initializes HRT, work queues, param, uORB in correct order)
+
+  4. usb.c fixes:
+     - Added board_read_VBUS_state() returning 0 (VBUS always present on Nucleo)
+
+  5. Dockerfile updated:
+     - Added gcc-arm-none-eabi and binutils-arm-none-eabi to apt install block
+
+  CURRENT FIRMWARE STATE (boots cleanly):
+  - ver, param, EKF2, commander, logger, MAVLink all running
+  - USB CDC enumerates as "PX4 FMU v5" (idVendor=26ac, idProduct=0011)
+  - CN1 (ST-Link VCP) → ttyACM0 — minicom console
+  - CN13 (PX4 native USB) → ttyACM1 — MAVLink HITL port
+
+  FLASHING COMMAND (from host):
+    st-flash write /home/inigo/ros2_ws/PX4-Autopilot/build/px4_nucleo-h753zi_default/px4_nucleo-h753zi_default.bin 0x08000000
+
+  ALWAYS rm -rf build/px4_nucleo-h753zi_default before rebuilding after any defconfig change.
+
+  --- SESSION 2 FINDINGS (2026-04-17) ---
+
+  Problem: CN13 (PX4 native USB) never appeared as ttyACM1 on Linux host.
+
+  Defconfig changes made this session:
+  - CONFIG_STM32H7_OTG_USBREGEN=y    — enable internal USB 3.3V regulator
+  - # CONFIG_NSH_DISABLE_MB is not set — enable NSH memory read commands
+  - # CONFIG_NSH_DISABLE_MH is not set
+  - # CONFIG_NSH_DISABLE_MW is not set
+
+  Diagnosis via NSH register reads (commands: mw <addr>):
+    mw 0x40080038 = 0x00010000  → GCCFG:   bit 16 (PWRDWN)=1, USB PHY active ✓
+    mw 0x40080804 = 0x00000000  → DCTL:    bit 1  (SDIS)=0,   D+ pull-up asserted ✓
+    mw 0x4008000c = 0x40001440  → GUSBCFG: bit 6  (PHYSEL)=1, FS PHY selected ✓
+                                            bit 30 (FDMOD)=1,  device mode ✓
+    mw 0x40080014 = 0x04008020  → GINTSTS: no USBRST(bit12), no USBSUSP(bit11)
+                                            → host sent ZERO traffic to device
+
+  Conclusion: Firmware and USB hardware are fully correct. The cable on CN13
+  was charge-only (no D+/D- data wires) — signal never reached the Linux host.
+  Root cause confirmed by GINTSTS: not even a USB suspend interrupt, meaning
+  no host ever saw the D+ pull-up.
+
+  --- NEXT STEP: get a data-capable Micro-B cable for CN13 ---
+
+  Cable requirements: USB Micro-B to USB-A, data+power (not charge-only).
+  Same type as old Android phone cables, Kindle cables, PS3/PS4 controller cables.
+
+  VERIFICATION CHECKLIST (run after plugging in data-capable cable):
+
+  Step 1 — On Linux host, watch for enumeration:
+    dmesg -w
+    Expected: "New USB device found, idVendor=26ac, idProduct=0011"
+              "cdc_acm X-X:X.X: ttyACM1: USB ACM device"
+
+  Step 2 — In minicom (CN1 NSH prompt), after sercon succeeds:
+    mw 0x40080014        ← GINTSTS should now show bit 12 (USBRST=0x1000) or
+                            bit 13 (ENUMDNE=0x2000) if host is enumerating
+
+  Step 3 — On Linux host, confirm port exists:
+    ls /dev/ttyACM*      ← should show ttyACM0 (STLINK) and ttyACM1 (PX4)
+
+  Step 4 — Once ttyACM1 exists, proceed with HITL:
+  1. Set SYS_AUTOSTART param to a HITL airframe (e.g. 1001 for HITL quadrotor)
+  2. Launch Gazebo with PX4 HITL config pointing to /dev/ttyACM1
+  3. Launch Micro XRCE-DDS agent for uORB ↔ ROS2 bridge
+  4. Verify EKF2 receives simulated sensor data and outputs valid pose
