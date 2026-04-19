@@ -6,7 +6,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 from launch_ros.actions import Node
 
-#PX4_DIR = '/home/spencer/Documents/SAR_SWARM/PX4-Autopilot/build/px4_sitl_default'
+
+PX4_DIR = '/opt/PX4-Autopilot/build/px4_sitl_default'
 
 
 def generate_launch_description():

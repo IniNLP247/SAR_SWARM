@@ -19,8 +19,8 @@ RUN git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/Micro-XR
     mkdir build && cd build && \
     cmake .. && \
     make -j$(nproc) && \
-    sudo make install && \
-    sudo ldconfig /usr/local/lib/
+    make install && \
+    ldconfig /usr/local/lib/
 
 # =========================================
 # 2.2 enabling universe repositories
@@ -49,6 +49,8 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     libgstreamer1.0-dev \
     libgstreamer-plugins-base1.0-dev \
+    gcc-arm-none-eabi \
+    binutils-arm-none-eabi \
     gstreamer1.0-plugins-base \
     gstreamer1.0-plugins-good \
     gstreamer1.0-plugins-bad \
@@ -88,8 +90,19 @@ RUN git config --global http.postBuffer 524288000 && \
         https://github.com/PX4/PX4-Autopilot.git \
         /opt/PX4-Autopilot
 
-RUN cd /opt/PX4-Autopilot && \
-    DONT_RUN=1 make px4_sitl
+RUN /bin/bash -c "source /opt/ros/jazzy/setup.bash && \
+    cd /opt/PX4-Autopilot && \
+    timeout 300 make px4_sitl gz_x500 || true"
+
+# ==========================================
+# 5.1 px4_msgs
+# ==========================================
+RUN /bin/bash -c "source /opt/ros/jazzy/setup.bash && \
+    mkdir -p /opt/ros2_ws/src && \
+    git clone --depth 1 https://github.com/PX4/px4_msgs.git /opt/ros2_ws/src/px4_msgs && \
+    cd /opt/ros2_ws && \
+    colcon build --packages-select px4_msgs"
+    
 
 # ==========================================
 # 6. Workspace Setup
@@ -101,6 +114,8 @@ RUN mkdir -p /home/inigo/ros2_ws/src
 # 7. Auto-source ROS
 # ==========================================
 RUN echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc && \
+    echo "source /opt/ros2_ws/install/setup.bash" >> ~/.bashrc && \
+    echo "source /home/inigo/ros2_ws/install/setup.bash" >> ~/.bashrc && \
     echo "export GZ_SIM_RESOURCE_PATH=/home/inigo/ros2_ws/sar_simulation/models:\$GZ_SIM_RESOURCE_PATH" >> ~/.bashrc
 
 
