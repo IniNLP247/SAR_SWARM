@@ -1,0 +1,1012 @@
+Here's a clear breakdown for your setup (Gazebo native sim, no PX4, LiDAR working, no GPS/IMU currently in the ROS graph):
+
+  ---
+  1. GPS in Simulation (Add to x500 SDF)
+
+  added topic to pre-existing imu and navsat in x500_base.SDF
+
+    <!-- existing imu_sensor: just add these two lines -->                                                                                                                                                
+  <sensor name="imu_sensor" type="imu">                                                                                                                                                                 
+    <gz_frame_id>base_link</gz_frame_id>                                                                                                                                                                
+    <topic>/x500/imu</topic>          ← add this                                                                                                                                                        
+    <always_on>1</always_on>                                                                                                                                                                            
+    ...noise config stays...
+  </sensor>                                                                                                                                                                                             
+                  
+  <!-- existing navsat_sensor: just add topic -->                                                                                                                                                       
+  <sensor name="navsat_sensor" type="navsat">
+    <gz_frame_id>base_link</gz_frame_id>                                                                                                                                                                
+    <topic>/x500/navsat</topic>       ← add this
+    ...                                                                                                                                                                                                 
+  </sensor>
+  
+
+###############################PAST THIS POINT, NO IMPLEMENTATION YET, STILL TODO##########################################################################
+
+
+
+
+
+  ---
+  3. Can SLAM Help? Yes — Multiple Approaches
+
+  You have a 16-beam 3D forward-facing LiDAR, which opens up several SLAM options:
+
+  Option A: KISS-ICP (Easiest, Start Here)
+
+  - Pure LiDAR odometry, no IMU required
+  - Works out of the box with PointCloud2
+  - Gives you /odometry/kiss_icp — drone knows where it moved relative to start
+  - Not full SLAM (no loop closure), but very robust odometry
+
+  sudo apt install ros-jazzy-kiss-icp
+
+  Option B: SLAM Toolbox (if you flatten to 2D)
+
+  - Designed for 2D LaserScan — you already publish /x500/lidar (LaserScan)
+  - Gives a 2D occupancy map + pose
+  - Works but ignores the vertical dimension — acceptable for flat search areas
+
+  Option C: LIO-SAM (Best Long-Term)
+
+  - LiDAR-Inertial Odometry with loop closure
+  - Requires IMU (item 2 above) + 3D point cloud
+  - Full SLAM: builds a 3D map AND localizes in it
+  - Solid choice once you have IMU working
+
+  Option D: RTAB-Map
+
+  - Works with LiDAR + your downward camera together
+  - Fuses visual odometry + LiDAR for richer localization
+  - Good for GPS-denied work later
+
+  ---
+  4. Recommended Stack (Prioritized)
+
+  ┌──────────┬─────────────────────────┬─────────────────────────────────────────────┐
+  │ Priority │          What           │                     Why                     │
+  ├──────────┼─────────────────────────┼─────────────────────────────────────────────┤
+  │ 1        │ Add IMU sensor to SDF   │ Needed for everything else                  │
+  ├──────────┼─────────────────────────┼─────────────────────────────────────────────┤
+  │ 2        │ Add GPS (NavSat) sensor │ Baseline outdoor localization               │
+  ├──────────┼─────────────────────────┼─────────────────────────────────────────────┤
+  │ 3        │ robot_localization EKF  │ Fuses GPS + IMU + odometry into stable pose │
+  ├──────────┼─────────────────────────┼─────────────────────────────────────────────┤
+  │ 4        │ KISS-ICP                │ Robust LiDAR odometry right now, no tuning  │
+  ├──────────┼─────────────────────────┼─────────────────────────────────────────────┤
+  │ 5        │ LIO-SAM                 │ Full SLAM once IMU is wired up              │
+  └──────────┴─────────────────────────┴─────────────────────────────────────────────┘
+
+  ---
+  5. What This Solves for GPS-Denied Later
+
+  Once LIO-SAM or RTAB-Map is running, the drone can:
+  - Build a local map on the fly
+  - Localize within that map when GPS drops out
+  - The EKF continues coasting on IMU + LiDAR odometry
+
+  The GPS + EKF stack gives you global initialization; SLAM gives you relative continuity. They complement each other perfectly for your SAR use case.
+
+  ---
+
+
+
+
+  --- NOTICE ---
+  To enabled claude cli, perform "curl -fsSL https://claude.ai/install.sh | bash" within a separate terminal within the workspace
+
+
+  --- FUTURE FLIGHT CONTROL INFO ---
+  ● Exactly. Each sensor or peripheral you add physically to the board maps to changes across these files:                                                                          
+                                                                                                                                                                                
+  A new IMU (e.g. ICM-42688P via SPI):                                                                                                                                            
+  - default.px4board — add CONFIG_DRIVERS_IMU_INVENSENSE_ICM42688P=y
+  - board_config.h — add the SPI bus/CS pin definitions                                                                                                                           
+  - src/CMakeLists.txt — add spi.cpp to compile        
+  - src/spi.cpp — new file describing which devices are on which SPI bus                                                                                                          
+                                                                                                                                                                                  
+  A barometer (e.g. BMP388 via I2C):                                                                                                                                              
+  - default.px4board — add CONFIG_DRIVERS_BAROMETER_BMP388=y                                                                                                                      
+  - board_config.h — add I2C bus pin definitions                                                                                                                                  
+  - src/CMakeLists.txt — add i2c.cpp                                                                                                                                              
+  - src/i2c.cpp — new file describing the I2C bus
+                                                                                                                                                                                  
+  GPS via UART:
+  - default.px4board — add CONFIG_DRIVERS_GPS=y and CONFIG_BOARD_SERIAL_GPS1="/dev/ttyS0"                                                                                         
+  - defconfig — enable the corresponding UART, e.g. CONFIG_STM32H7_USART1=y                                                                                                       
+  - board.h — add the TX/RX GPIO pin defines for that UART                 
+                                                                                                                                                                                  
+  So the pattern is always the same:                                                                                                                                              
+  1. Enable the driver in default.px4board                                                                                                                                        
+  2. Define the pins in board_config.h and board.h                                                                                                                                
+  3. Enable the peripheral in defconfig                                                                                                                                           
+  4. Add the init code in src/                                                                                                                                                    
+                              
+  When you eventually build the real flight controller around the H753ZI, you'll be coming back to these exact files.
+
+
+--- HITL BRING-UP SESSION (2026-04-17) ---
+
+  Goal: Get PX4 running on the STM32H753ZI (Nucleo-H753ZI) for Hardware-In-The-Loop simulation.
+
+  COMPLETED:
+
+  1. Board Support Package (BSP) created at:
+       boards/px4/nucleo-h753zi/
+     Files: default.px4board, board_config.h, board.h, init.cpp, usb.c, script.ld,
+            nuttx-config/nsh/defconfig
+
+  2. Key defconfig fixes applied (all required rm -rf + rebuild):
+     - CONFIG_NSH_NESTDEPTH=16        — PX4 rcS scripts nest deeper than NuttX default of 3
+     - CONFIG_BUILTIN=y               — registers PX4 modules as NSH shell commands
+     - CONFIG_NSH_BUILTIN_APPS=y      — allows modules to be called from the shell
+     - CONFIG_HAVE_CXX=y              — C++ static constructors were never running (caused
+     - CONFIG_HAVE_CXXINITIALIZE=y      null vtable HardFault in DynamicSparseLayer)
+     - CONFIG_NSH_ARCHINIT=y          — NSH was never calling boardctl(BOARDIOC_INIT),
+                                        so board_app_initialize() never ran
+     - CONFIG_SCHED_HPWORK/LPWORK     — work queues needed for px4_reboot_request and
+                                        shutdown hooks (guarded by CONFIG_SCHED_WORKQUEUE)
+     - CONFIG_PIPES=y                 — pipe() syscall for MavlinkShell
+     - CONFIG_SCHED_WAITPID=y         — task waiting
+     - CONFIG_MM_REGIONS=1            — =4 caused bus fault in mm_initialize (D2 SRAM
+                                        banks on different bus, not ready at heap init)
+     - CONFIG_PRIORITY_INHERITANCE=y  — mutex correctness
+     - CONFIG_PTHREAD_MUTEX_ROBUST=y
+     - CONFIG_FS_PROCFS=y             — px4_platform_init() mounts /proc
+     - CONFIG_FS_BINFS=y              — px4_platform_init() mounts /bin
+     - CONFIG_NSH_ARGCAT/CMDPARMS/    — fixed "param: too many arguments" NSH errors
+       VARS/MAXARGUMENTS/LINELEN
+     - CONFIG_SYSTEM_CDCACM=y         — enables sercon + cdcacm_autostart USB CDC path
+     - CONFIG_USBDEV_BUSPOWERED=y     — USB descriptor was malformed without power config
+     - CONFIG_USBDEV_MAXPOWER=500
+     - CONFIG_OTG_ID_GPIO_DISABLE=y   — ID pin floating on CN13, force device mode
+     - CONFIG_CDCACM_VENDORID/        — valid USB descriptors required for host enumeration
+       PRODUCTID/VENDORSTR/PRODUCTSTR
+     - CONFIG_DEBUG_HARDFAULT_ALERT=y — better crash dumps
+
+  3. init.cpp fixes:
+     - Added px4_platform_init() call in board_app_initialize()
+       (initializes HRT, work queues, param, uORB in correct order)
+
+  4. usb.c fixes:
+     - Added board_read_VBUS_state() returning 0 (VBUS always present on Nucleo)
+
+  5. Dockerfile updated:
+     - Added gcc-arm-none-eabi and binutils-arm-none-eabi to apt install block
+
+  CURRENT FIRMWARE STATE (boots cleanly):
+  - ver, param, EKF2, commander, logger, MAVLink all running
+  - USB CDC enumerates as "PX4 FMU v5" (idVendor=26ac, idProduct=0011)
+  - CN1 (ST-Link VCP) → ttyACM0 — minicom console
+  - CN13 (PX4 native USB) → ttyACM1 — MAVLink HITL port
+
+  FLASHING COMMAND (from host):
+    st-flash write /home/inigo/ros2_ws/PX4-Autopilot/build/px4_nucleo-h753zi_default/px4_nucleo-h753zi_default.bin 0x08000000
+
+  ALWAYS rm -rf build/px4_nucleo-h753zi_default before rebuilding after any defconfig change.
+
+  --- SESSION 2 FINDINGS (2026-04-17) ---
+
+  Problem: CN13 (PX4 native USB) never appeared as ttyACM1 on Linux host.
+
+  Defconfig changes made this session:
+  - CONFIG_STM32H7_OTG_USBREGEN=y    — enable internal USB 3.3V regulator
+  - # CONFIG_NSH_DISABLE_MB is not set — enable NSH memory read commands
+  - # CONFIG_NSH_DISABLE_MH is not set
+  - # CONFIG_NSH_DISABLE_MW is not set
+
+  Diagnosis via NSH register reads (commands: mw <addr>):
+    mw 0x40080038 = 0x00010000  → GCCFG:   bit 16 (PWRDWN)=1, USB PHY active ✓
+    mw 0x40080804 = 0x00000000  → DCTL:    bit 1  (SDIS)=0,   D+ pull-up asserted ✓
+    mw 0x4008000c = 0x40001440  → GUSBCFG: bit 6  (PHYSEL)=1, FS PHY selected ✓
+                                            bit 30 (FDMOD)=1,  device mode ✓
+    mw 0x40080014 = 0x04008020  → GINTSTS: no USBRST(bit12), no USBSUSP(bit11)
+                                            → host sent ZERO traffic to device
+
+  Conclusion: Firmware and USB hardware are fully correct. The cable on CN13
+  was charge-only (no D+/D- data wires) — signal never reached the Linux host.
+  Root cause confirmed by GINTSTS: not even a USB suspend interrupt, meaning
+  no host ever saw the D+ pull-up.
+
+  --- NEXT STEP: get a data-capable Micro-B cable for CN13 ---
+
+  Cable requirements: USB Micro-B to USB-A, data+power (not charge-only).
+  Same type as old Android phone cables, Kindle cables, PS3/PS4 controller cables.
+
+  VERIFICATION CHECKLIST (run after plugging in data-capable cable):
+
+  Step 1 — On Linux host, watch for enumeration:
+    dmesg -w
+    Expected: "New USB device found, idVendor=26ac, idProduct=0011"
+              "cdc_acm X-X:X.X: ttyACM1: USB ACM device"
+
+  Step 2 — In minicom (CN1 NSH prompt), after sercon succeeds:
+    mw 0x40080014        ← GINTSTS should now show bit 12 (USBRST=0x1000) or
+                            bit 13 (ENUMDNE=0x2000) if host is enumerating
+
+  Step 3 — On Linux host, confirm port exists:
+    ls /dev/ttyACM*      ← should show ttyACM0 (STLINK) and ttyACM1 (PX4)
+
+  Step 4 — Once ttyACM1 exists, proceed with HITL:
+  1. Set SYS_AUTOSTART param to a HITL airframe (e.g. 1001 for HITL quadrotor)
+  2. Launch Gazebo with PX4 HITL config pointing to /dev/ttyACM1
+  3. Launch Micro XRCE-DDS agent for uORB ↔ ROS2 bridge
+  4. Verify EKF2 receives simulated sensor data and outputs valid pose
+
+
+  --- SESSION 3 FINDINGS (2026-04-21) ---
+
+  Firmware changes this session:
+  - usb.c: stm32_usbinitialize() now explicitly calls stm32_configgpio(GPIO_OTGFS_DM)
+    and stm32_configgpio(GPIO_OTGFS_DP) to configure PA11/PA12 as AF10.
+    (The NuttX OTG driver also does this itself, so it is redundant but harmless.)
+  - Rebuild fixed two issues before flashing:
+      git config --global --add safe.directory '*'   ← fixes dubious ownership in Docker
+      legacy pinmap uses GPIO_OTGFS_DM (no _0 suffix) not GPIO_OTGFS_DM_0
+  - Host flashing path (build is inside Docker, flash from host):
+      st-flash write /home/inigo/SAR_SWARM/PX4-Autopilot/build/px4_nucleo-h753zi_default/px4_nucleo-h753zi_default.bin 0x08000000
+
+  Exhaustive register/hardware diagnosis — all confirmed CORRECT:
+    GPIOA_MODER  (0x58020000) = 0xaabfffff → PA11 bits[23:22]=10 (AF), PA12 bits[25:24]=10 (AF) ✓
+    GPIOA_AFRH   (0x58020024) = 0x000aa000 → PA11=AF10, PA12=AF10 ✓
+    RCC_CR       (0x58024400) = 0x3f03c035 → PLL3ON+PLL3RDY (bits 28-29) both set, 48 MHz USB clock ✓
+    RCC_AHB1ENR  (0x580244D8) = 0x08000003 → bit 27 (USB2OTGHSEN) set, USB2 peripheral clocked ✓
+    GCCFG  PWRDWN=1, DCTL SDIS=0, GUSBCFG FDMOD=1, PHYSEL=1 — all correct ✓
+    CN13 pinout confirmed in UM2407 (MB1364E): DM→PA11, DP→PA12, directly wired, no solder bridges needed
+
+  GPIO force-output test (definitive hardware diagnosis):
+    From NSH, PA12 switched to GPIO output and driven HIGH:
+      mw 0x58020000=0xa9bfffff   ← sets PA12 bits[25:24] to 01 (output mode)
+      mw 0x58020018=0x00001000   ← sets PA12 HIGH via BSRR
+    Result: dmesg -w on Linux host showed NOTHING.
+    Conclusion: PA12 output HIGH never reaches CN13 pin 3 — open circuit on PCB
+                between PA12 and CN13 DP. This is a HARDWARE fault on the board.
+
+  NOTE on NSH mw command syntax:
+    mw <addr>          — reads one word
+    mw <addr> <count>  — reads <count> words sequentially (second arg is COUNT not value!)
+    mw <addr>=<value>  — WRITES value to addr (use = sign for writes)
+
+  --- NEXT STEP: multimeter diagnosis tonight ---
+
+  With board running and PA12 driven HIGH (NSH commands above):
+
+  Test 1 — Continuity:
+    Probe between PA12 hole on CN12 connector and CN13 pin 3 (DP).
+    Expected: continuity beep.
+    If no beep: broken trace or missing/unpopulated component on the D+ path.
+
+  Test 2 — Voltage:
+    Probe CN13 pin 3 (DP) against CN13 pin 5 (GND).
+    Expected: ~3.3V.
+    If 0V: confirms open circuit between PA12 and CN13.
+
+  If open circuit confirmed:
+    - Inspect PCB between CN13 and STM32 for unpopulated 0-ohm resistor footprints
+      or open solder bridge pads on the D+ and D- lines (both PA11 and PA12 paths)
+    - Bridge them with a solder blob to restore continuity
+    - Download MB1364E schematic from st.com to identify exact component 
+    
+  1. No active switch in the D+/D- path — U19/U22 are passive ESD protection (USBLC6-2P6). They're transparent      
+  unless damaged.
+  2. SB12 and SB19 — these are the solder bridges to find. The user manual might not mention them prominently but   
+  they exist on the board. Look carefully near CN13 for pads labelled SB12 and SB19.                                
+  3. Damaged ESD IC — if U19 or U22 failed shorted, it would clamp D+ to GND silently, explaining everything
+  perfectly.                                                                                                        
+                                                            
+  Tonight's multimeter tests, updated:                                                                              
+                                                            
+  Test 1 — Is D+ shorted to GND?                                                                                    
+  Probe CN13 pin 3 (DP) against CN13 pin 5 (GND) — board powered OFF.
+  If it beeps continuity: U19 or U22 is failed shorted. That's your culprit.                                        
+                                                                                                                    
+  Test 2 — Continuity PA12 → CN13 pin 3:                                                                            
+  Probe PA12 hole on CN12 against CN13 pin 3.                                                                       
+  If no continuity: SB12 or SB19 is open — bridge it with solder.                                                   
+                                                                                                                    
+  Test 3 — Check JP3 jumper on the board and note its current position.                                             
+                                                                                                                    
+  If U19/U22 is shorted, it can be desoldered and bypassed with a wire. That's a straightforward fix with your      
+  soldering iron.     
+
+  Before soldering anything though — do the multimeter continuity test on CN13 tonight. If SB12/SB19 are just open
+  solder bridges, a blob of solder is a 10-second fix and cleaner than the external connector approach.
+
+
+  --- SESSION 4 FINDINGS (2026-04-28) ---
+
+  Goal: Route MAVLink through CP2102 USB-UART adapter since CN13 (native USB) has hardware fault.
+
+  COMPLETED:
+
+  1. CP2102 confirmed working — not fried. Loopback + echo test proved adapter is functional.
+     dmesg shows it as /dev/ttyUSB0 (idVendor=10c4, Silicon Labs).
+
+  2. Firmware updated to enable UART4 (PA0 TX, PA1 RX) for MAVLink:
+     - nuttx-config/nsh/defconfig: added CONFIG_STM32H7_UART4=y and associated serial driver config
+     - nuttx-config/include/board.h: added GPIO_UART4_TX / GPIO_UART4_RX aliases
+       (GPIO_UART4_TX_1 = PA0, GPIO_UART4_RX_1 = PA1 — same pattern as USART3_TX_3/RX_3)
+     - default.px4board: CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS1"
+       (UART4 gets ttyS1 — NuttX compacts numbering across enabled UARTs:
+        USART3=ttyS0 console, UART4=ttyS1)
+
+  3. MAVLink confirmed running on the board:
+     - mavlink start -d /dev/ttyS1 -b 57600 -Z   (-Z = force flow control off)
+     - mavlink status shows: TX 303 B/s, mode Normal, transport serial /dev/ttyS1 @57600
+     - MAVLink is alive and transmitting heartbeats from the board side ✓
+
+  4. Build process clarified:
+     - docker_run.sh is NOT needed — gcc-arm-none-eabi is installed directly in the container
+     - Build directly: cd PX4-Autopilot && make px4_nucleo-h753zi_default
+     - Requires: git config --global --add safe.directory '*'  (OS incident broke git ownership)
+     - Flash from host: st-flash write /home/inigo/SAR_SWARM/PX4-Autopilot/build/px4_nucleo-h753zi_default/px4_nucleo-h753zi_default.bin 0x08000000
+
+  CURRENT BLOCKER:
+
+  Physical cable quality — flimsy jumper wires are not making reliable contact in the Nucleo
+  morpho connector pinholes. CP2102 RX LED never lights up when connected to PA0/PA1,
+  but TX LED fires correctly when data is sent from host. Board side is confirmed working.
+
+  NEXT STEP: Switch to USART2 on CN10 Arduino header (PA2=D1/TX, PA3=D0/RX).
+  Those pins are clearly labeled and on a proper header designed for breadboard wires.
+
+  Required firmware changes (not yet applied):
+  - defconfig: replace UART4 block with USART2
+  - board.h: replace GPIO_UART4_TX/RX with GPIO_USART2_TX/RX aliases
+  - default.px4board: CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS1" (USART2 also gets ttyS1
+    if UART4 is removed — verify with ls /dev in NSH after reflash)
+  - CP2102 wiring: TXD → PA3 (USART2 RX), RXD → PA2 (USART2 TX), GND → GND
+
+  CP2102 switch setting confirmed: USB-to-TTL mode (not RS-232, not RS-485).
+
+
+  --- SESSION 5 FINDINGS (2026-05-05 to 2026-05-08) ---
+
+  Goal: Abandon nucleo-h753zi custom port (too many bring-up issues). Switch to
+        px4_fmu-v6x as base target (officially supported STM32H753ZI board).
+        Adapt GPIO/UART mappings to Nucleo-H753ZI hardware.
+
+  COMPLETED:
+
+  1. px4_fmu-v6x ported to Nucleo-H753ZI:
+     - boards/px4/fmu-v6x/nuttx-config/nsh/defconfig:
+         CONFIG_ARCH_CHIP_STM32H753ZI=y  (was STM32H753II — wrong LQFP144 vs BGA176)
+         CONFIG_USART3_SERIAL_CONSOLE=y  (ST-Link VCP on PD8/PD9)
+         Removed: SPI1/2/3/5/6, SDMMC2, I2C, CDCACM/USB OTG entries
+     - boards/px4/fmu-v6x/nuttx-config/include/board.h:
+         STM32_BOARD_XTAL = 8000000ul  (Nucleo uses 8 MHz HSE, not 16 MHz)
+         PLL1 reconfigured: M=1, N=100, P=2 → 400 MHz SYSCLK from 8 MHz HSE
+         GPIO_USART1_RX_3 = PB7, GPIO_USART1_TX_3 = PB6  (MAVLink port)
+         GPIO_USART2_TX_2 = PD5, GPIO_USART2_RX_2 = PD6  (PA2 freed from Ethernet MDIO)
+         GPIO_USART3_TX_3 = PD8, GPIO_USART3_RX_3 = PD9  (console)
+         GPIO_UART7_TX_3  = PE8, GPIO_UART7_RX_4  = PF6
+     - boards/px4/fmu-v6x/src/board_config.h:
+         Removed HRT_PPM_CHANNEL, GPIO_PPM_IN, GPIO_PPM_IN_AS_OUT (all used GPIO_PORTI
+         = Port I, which does not exist on the LQFP144 ZI package — only on BGA176 II)
+     - boards/px4/fmu-v6x/src/spi.cpp:
+         Stubs for stm32_spibus_initialize, stm32_spiinitialize, stm32_i2cbus_initialize
+         (arch_spi removed from CMakeLists, i2c.cpp removed — I2C disabled in defconfig)
+
+  2. NSH console confirmed working on ttyACM0 (USART3, PD8/PD9 via ST-Link VCP):
+     - Boot log shows EKF2, commander, navigator, logger all running
+     - CPU idle at 97.9% — healthy baseline
+
+  3. MAVLink bidirectional confirmed working on ttyS0 (USART1, PB6 TX / PB7 RX):
+     - TX: 302 B/s, RX: 1085 B/s, no txerr
+     - Physical connection: CP2102 RX → solder pad PB6, TX → solder pad PB7, GND → GND
+     - NOTE: the raised pin headers at PB6/PB7 positions are labeled GND/SPI_B and
+       carry no UART signal. Must use the bare solder pad holes directly (or solder wires).
+     - _3 suffix is correct for USART1 on this NuttX version:
+         GPIO_USART1_TX_3 = PB6 (AF7), GPIO_USART1_RX_3 = PB7 (AF7)
+         GPIO_USART1_TX_2 = PA9 (USB VBUS pin — wrong)
+
+  BUILD & FLASH:
+     cd PX4-Autopilot
+     rm -rf build/px4_fmu-v6x_default   ← always required after defconfig change
+     make px4_fmu-v6x_default
+     st-flash write build/px4_fmu-v6x_default/px4_fmu-v6x_default.bin 0x08000000
+
+  NEXT STEP: Connect QGroundControl to confirm full MAVLink link
+
+     1. Open QGroundControl → Application Settings → Comm Links → Add
+     2. Type: Serial, Device: /dev/ttyUSB0, Baud: 57600
+     3. Connect — should detect vehicle and show armed/disarmed status
+
+  After QGC confirmed:
+     - Bump MAVLink baud to 921600 (mavlink stop + restart, then lock in rc.board_defaults)
+     - Set SYS_HITL=1 and SYS_AUTOSTART=1001 (HITL quadrotor airframe)
+     - Launch Gazebo HITL + Micro XRCE-DDS agent for uORB ↔ ROS2 bridge
+
+
+  --- SESSION 6 FINDINGS (2026-05-10) ---
+
+  Goal: QGroundControl verification, parameter storage fix, HITL foundations.
+
+  COMPLETED:
+
+  1. QGroundControl connected and confirmed:
+     - Comm Link: Serial, /dev/ttyUSB0, 57600 baud
+     - Vehicle detected, MAVLink inspector showing live telemetry
+     - ModemManager masked (sudo systemctl mask --now ModemManager.service)
+     - User in dialout group
+
+  2. Parameter storage fixed (was completely broken — no MTD device):
+     - Root cause: original px4_fmu-v6x uses FRAM over SPI5 (removed in our port)
+     - Fix: boards/px4/fmu-v6x/src/init.cpp — added init_param_storage() which uses
+       STM32H753ZI internal flash sectors 12-15 (0x08180000-0x081FFFFF, 512KB) as MTD:
+         progmem_initialize() → mtd_partition(full_mtd, 12*blkpererase, 4*blkpererase)
+         → ftl_initialize(0, param_mtd) → bchdev_register("/dev/mtdblock0", "/fs/mtd_params")
+     - Flash layout: FLASH_PAGE_SIZE=32B (write unit), FLASH_SECTOR_SIZE=128KB (erase unit)
+       Firmware ~1.4MB occupies sectors 0-11; sectors 12-15 free (~100KB margin)
+     - Called before px4_platform_configure() in board_app_initialize()
+     - CONFIG_MTD_PROGMEM=y and CONFIG_STM32H7_PROGMEM=y were already in defconfig
+
+  3. Airframe configured:
+     - SYS_AUTOSTART=4019 (4019_x500_v2, HolyBro X500 V2)
+     - Correct number found via: ls build/px4_fmu-v6x_default/etc/init.d/airframes/ | grep x500
+     - Persists across reboots, boot log shows "Loading airframe: /etc/init.d/airframes/4019_x500_v2"
+     - QGC shows airframe green
+
+  4. MAVLink auto-starts on boot:
+     - Added to boards/px4/fmu-v6x/init/rc.board_defaults:
+         mavlink start -d /dev/ttyS0 -b 57600 -m onboard
+     - No longer need to start manually via NSH each session
+
+  5. SYS_HITL=1 confirmed active:
+     - Set via rc.board_defaults: param set-default SYS_HITL 1
+     - Boot warning "Hardware in the loop (HITL) is enabled" confirms it
+
+  6. HITL architecture clarified:
+     - Modern PX4 + Gazebo Harmonic does NOT use MAVLink HITL plugin (libgazebo_mavlink_interface.so)
+       That plugin is Gazebo Classic only.
+     - Correct architecture for this project:
+         Real Nucleo (PX4) → XRCE-DDS over Ethernet → ROS2 topics (attitude, position...)
+         Gazebo (environment) → ros_gz_bridge → ROS2 topics (camera, lidar...)
+         SAR ROS2 nodes consume both
+     - Created sar_bringup/launch/forest_sim_hitl.launch.py:
+         Removed: px4_sitl, gcs_heartbeat, TimerAction
+         Kept: gz_sim, bridge, static TFs, rviz, micro_xrce_agent (udp4 -p 8888)
+
+  BUILD & FLASH (current working command):
+     cd PX4-Autopilot
+     make px4_fmu-v6x_default
+     st-flash write build/px4_fmu-v6x_default/px4_fmu-v6x_default.bin 0x08000000
+
+  NEXT STEP: Nucleo Ethernet — the only remaining piece for full HITL
+
+     Goal: XRCE-DDS client on Nucleo connects to agent on PC over UDP port 8888
+
+     Hardware: Ethernet cable between Nucleo RJ45 and laptop (both have ports)
+     CONFIG_STM32H7_ETHMAC=y and CONFIG_NET=y already in defconfig — driver is compiled in
+
+     Steps:
+     1. Assign Nucleo a static IP via NSH:
+           ifconfig eth0 192.168.1.x up
+        Or configure permanently in defconfig/board init
+     2. On PC: confirm agent is reachable (ping from Nucleo)
+     3. On Nucleo: uxrce_dds_client start -t udp -h <PC_IP> -p 8888
+     4. On PC: launch forest_sim_hitl.launch.py → MicroXRCEAgent connects automatically
+     5. Verify ROS2 topics from real PX4 appear alongside Gazebo sensor topics
+
+
+
+  --- SESSION 7 FINDINGS (2026-05-11) ---
+
+
+       hitl_bridges.py (new script):
+  - Subscribes to /fmu/out/actuator_motors, scales PX4's normalized [0,1] values to rad/s (×1000), publishes to /x500/command/motor_speed — this drives the Gazebo motors.
+  - Subscribes to /model/x500/pose, converts ENU→NED position and FLU/ENU→FRD/NED quaternion, publishes to /fmu/in/vehicle_visual_odometry — this gives EKF2 a position fix so it
+  can converge.
+
+  forest_sim_hitl.launch.py:
+  - Removed the MicroXRCEAgent entry (you run that on the host manually).
+  - Changed /model/x500/pose bridge from bidirectional @ to Gazebo→ROS2 only [.
+  - Added /x500/command/motor_speed as ROS2→Gazebo ] so the bridge forwards motor commands into Gazebo.
+  - Added the hitl_bridges node.
+  
+  Startup sequence:
+  1. On host: sudo micro-xrce-dds-agent serial --dev /dev/ttyUSB0 -b 921600
+  2. (uxrce_dds_client auto-starts from rc.board_defaults on boot)
+  3. In Docker: ros2 launch sar_bringup forest_sim_hitl.launch.py
+
+  --- SESSION 7 CONTINUED (2026-05-11) ---
+
+  XRCE-DDS typesupport issues and resolution:
+  - create_generic_publisher does NOT exist in the rclpy build in this Docker — caused
+    AttributeError crash. Generic publisher approach abandoned.
+  - rosidl_runtime_py.serialization not available either.
+  - Fix: use px4_msgs (not the custom px4 package) with standard typed publishers.
+    from px4_msgs.msg import ActuatorMotors, VehicleOdometry, VehicleImu
+    create_publisher(VehicleImu, '/fmu/in/vehicle_imu', IMU_QOS)  ← type class first
+    create_subscription(ActuatorMotors, '/fmu/out/actuator_motors', cb, PX4_QOS)
+    self._imu_pub.publish(vi)  ← no serialize_message wrapper
+
+  hitl_bridges.py current state (working, no crash):
+  - /hitl_bridge node appears in ros2 node list ✓
+  - /fmu/in/vehicle_imu publishes at ~80 Hz ✓
+  - ros2 topic info shows 1 publisher (bridge) + 1 subscriber (MicroXRCEAgent) ✓
+
+  ROOT CAUSE FOUND — why vehicle_imu never reaches PX4:
+  - uxrce_dds_client status: Payload tx=620 B/s, Payload rx=0 B/s
+  - MicroXRCEAgent log shows ONLY create_datawriter entries (PX4→ROS2).
+    Zero create_datareader entries — PX4 never requests any inbound subscriptions.
+  - Conclusion: SYS_HITL=1 mode uses MAVLink HIL_SENSOR messages for sensor injection,
+    NOT XRCE-DDS. The simulator_mavlink PX4 module handles sensors in HITL mode.
+    XRCE-DDS vehicle_imu subscription exists in dds_topics.yaml but HITL mode never
+    activates it — completely wrong pipe.
+
+  Consequence: vehicle_acceleration module spams NSH with
+    "ERROR [vehicle_acceleration] unable to find or subscribe to selected sensor (13)"
+    EKF2 stays locked. No path forward with current XRCE sensor injection.
+
+  NEXT SESSION — choose one path:
+
+  Option A (MAVLink HIL_SENSOR — proven HITL path):
+  - Rewrite bridge to send HIL_SENSOR MAVLink messages via pymavlink
+  - Keep XRCE-DDS only for actuator output (PX4→Gazebo motors)
+  - Requires separate MAVLink connection to the Nucleo (already wired on /dev/ttyUSB0
+    but currently used by MicroXRCEAgent — may need second UART or mux)
+
+  Option B (Drop SYS_HITL, use offboard/external vision):
+  - Remove SYS_HITL=1, configure EKF2 to use external vision + XRCE-DDS sensor input
+  - More modern approach, XRCE-DDS stays as the only bridge
+  - Needs different EKF2 parameter tuning (EKF2_EV_CTRL, EKF2_GPS_CTRL=0)
+
+
+  --- SESSION 8 FINDINGS (2026-05-12) ---
+
+  Goal: Implement Option B — XRCE-DDS sensor injection without SYS_HITL, get EKF2
+        converging and drone arming in Gazebo HITL.
+
+  COMPLETED:
+
+  1. rc.board_defaults updated (boards/px4/fmu-v6x/init/rc.board_defaults):
+     - Removed SYS_HITL 1
+     - Added EKF2 external vision parameters:
+         EKF2_EV_CTRL 15       (use EV for horiz pos, vert pos, velocity, yaw)
+         EKF2_GPS_CTRL 0       (no GPS)
+         EKF2_BARO_CTRL 0      (no barometer)
+         EKF2_HGT_REF 3        (height from external vision)
+         EKF2_MAG_TYPE 5       (no magnetometer)
+     - Added arming bypass parameters:
+         COM_ARM_HFLT_CHK 0    (bypass hardware sensor presence checks)
+         COM_ARM_SDCARD 0      (bypass SD card check)
+         CBRK_SUPPLY_CHK 894281 (bypass power supply check)
+     - uxrce_dds_client starts on serial /dev/ttyS0 at 921600 baud (USART1, PB6/PB7)
+
+  2. hitl_bridges.py rewrites (sar_bringup/scripts/hitl_bridges.py):
+     - Replaced broken Pose-based odometry (PosePublisher Gazebo plugin broken in
+       Gazebo 8.11.0 with <include merge='true'>) with NavSat geodetic conversion:
+         NavSatFix → ENU (east/north/up via great-circle approximation) → NED
+         Published as VehicleOdometry to /fmu/in/vehicle_visual_odometry
+     - Added dynamic IMU dt: instead of hardcoded 4000 µs, computes actual wall-clock
+       time between IMU callbacks (clamped 2–20 ms). Fixes time_slip accumulation
+       caused by Gazebo running at ~0.5x real time on this machine.
+     - Fixed ref point: _ref_set bool flag instead of None-initialized floats (type safety)
+     - Fixed crash: _last_imu_us = None must be declared in __init__ before _imu_cb fires
+
+  3. PX4 source patches (require rebuild + reflash each time):
+     a. src/modules/sensors/vehicle_acceleration/VehicleAcceleration.cpp line 186:
+        PX4_ERR → PX4_DEBUG  (silences "unable to find sensor" spam; module still runs)
+     b. src/modules/commander/HealthAndArmingChecks/checks/accelerometerCheck.cpp line 43:
+        `instance == 0 || isAccelRequired(instance)` → `isAccelRequired(instance)`
+        (stops unconditional accel hardware check that blocked arming in HITL)
+     c. src/modules/commander/HealthAndArmingChecks/checks/gyroCheck.cpp line 43:
+        Same change as above for gyro.
+
+  4. CMakeLists + launch file:
+     - sar_bringup/CMakeLists.txt: added install(PROGRAMS) for hitl_bridges.py and
+       gcs_heartbeat.py so they appear in lib/sar_bringup/ as ROS2 executables
+     - hitl_bridges changed from ExecuteProcess to Node in forest_sim_hitl.launch.py
+     - NavSat bridge topic added to ros_gz_bridge arguments
+
+  EKF2 STATUS ACHIEVED:
+     - vehicle_imu injected at ~125 Hz (Gazebo ~0.5x rt), device_id=1310988 (SIMULATION)
+     - vehicle_visual_odometry from NavSat at ~10 Hz, NED position, identity quaternion
+     - ekf2 status: healthy, attitude: 1, local position: 1, global position: 0
+     - estimator_status_flags: cs_ev_pos, cs_ev_hgt, cs_ev_yaw, cs_yaw_align all True
+     - filter_fault_flags: 0, health_flags: 0, pre_flt_fail_innov_heading: False
+
+  STARTUP SEQUENCE (every session):
+     1. sudo micro-xrce-dds-agent serial --dev /dev/ttyUSB0 -b 921600
+     2. Board boots → uxrce_dds_client auto-starts
+     3. ros2 launch sar_bringup forest_sim_hitl.launch.py
+     4. Wait for XRCE-DDS sync, then in NSH: ekf2 start
+     5. Wait ~30 s for EKF2 to converge (cs_yaw_align goes true)
+
+  CURRENT BLOCKER — Arming denied: "Resolve system health failures first"
+     - vehicle_status.pre_flight_checks_pass = False
+     - vehicle_status.gcs_connection_lost = True (no MAVLink GCS — MAV_0_CONFIG
+       parameter does not exist in this build, so MAVLink can't be disabled)
+     - NAV_DLL_ACT = 0 so GCS loss should not block arming, but something still
+       sets the health failure for nav_state 4 (AUTO_LOITER/HOLD)
+     - All known preflight failures confirmed cleared (heading, accel, gyro, SD, supply)
+     - canArm(nav_state=4) returns false — exact failing check not yet identified
+
+  NEXT STEP — Diagnose remaining arming block:
+     1. Check vehicle_local_position validity:
+           ros2 topic echo /fmu/out/vehicle_local_position --once
+        Look for: xy_valid, z_valid, heading_good_for_control
+        If any are False, that is what blocks canArm() for AUTO_LOITER mode.
+
+     2. If local position is valid but arming still fails, try switching to a simpler
+        nav mode before arming (MANUAL or STABILIZED requires fewer checks than HOLD):
+           commander mode manual   (in NSH)
+           commander arm --force
+
+     3. If that works, update movement.py to switch mode before arming.
+
+  BUILD & FLASH (current):
+     cd /home/inigo/ros2_ws/PX4-Autopilot
+     make px4_fmu-v6x_default
+     st-flash write build/px4_fmu-v6x_default/px4_fmu-v6x_default.bin 0x08000000
+
+
+  --- QUICK FIX (no hardware needed, do now) ---
+
+  GCS_CONNECTION_LOST arming block is caused by MAV_0_CONFIG 101 and
+  uxrce_dds_client both claiming /dev/ttyS0 — MAVLink never opens the port
+  so GCS is never seen. Fix: in rc.board_defaults, change:
+      param set-default MAV_0_CONFIG 101
+  to:
+      param set-default MAV_0_CONFIG 0
+  Rebuild + reflash. No hardware required.
+
+
+  --- SESSION 9 TODO: GY-91 Sensor Integration (waiting on hardware) ---
+
+  Module: GY-91 (MPU9250 9-axis IMU + BMP280 barometer), 10 DOF
+  Pins: VIN, 3V3, GND, SCL, SDA, SDO/SAO, NCS, CSB
+
+  USE I2C (not SPI — SPI was stripped out in Session 5, all stubs)
+
+  Wiring (I2C mode) to Nucleo-H753ZI Arduino header:
+    GY-91 VIN/3V3  → Nucleo 3.3V
+    GY-91 GND      → GND
+    GY-91 SCL      → PB8  (D15, CN10 pin 3)   I2C1 clock
+    GY-91 SDA      → PB9  (D14, CN10 pin 5)   I2C1 data
+    GY-91 NCS      → 3.3V  (HIGH = MPU9250 I2C mode)
+    GY-91 CSB      → 3.3V  (HIGH = BMP280 I2C mode)
+    GY-91 SDO/SAO  → GND   (MPU9250 addr=0x68, BMP280 addr=0x76)
+
+  Files to change:
+
+  1. boards/px4/fmu-v6x/nuttx-config/nsh/defconfig
+     Uncomment (remove leading #):
+       CONFIG_I2C=y
+       CONFIG_I2C_RESET=y
+       CONFIG_STM32H7_I2C1=y
+       CONFIG_STM32H7_I2C_DYNTIMEO=y
+       CONFIG_STM32H7_I2C_DYNTIMEO_STARTSTOP=10
+
+  2. boards/px4/fmu-v6x/nuttx-config/include/board.h
+     Add pin defines:
+       #define GPIO_I2C1_SCL  GPIO_I2C1_SCL_2   /* PB8, AF4 */
+       #define GPIO_I2C1_SDA  GPIO_I2C1_SDA_2   /* PB9, AF4 */
+
+  3. boards/px4/fmu-v6x/src/board_config.h
+     Add I2C bus + device addresses:
+       #define PX4_I2C_BUS_EXPANSION   1
+       #define PX4_I2C_OBDEV_MPU9250   0x68
+       #define PX4_I2C_OBDEV_BMP280    0x76
+
+  4. boards/px4/fmu-v6x/src/i2c.cpp  (NEW FILE)
+     Implement stm32_i2cbus_initialize() calling px4_i2cbus_initialize(1)
+     Remove the stub for stm32_i2cbus_initialize from spi.cpp
+
+  5. boards/px4/fmu-v6x/src/CMakeLists.txt
+     Add i2c.cpp to the drivers_board library source list
+
+  6. boards/px4/fmu-v6x/default.px4board
+     Add:
+       CONFIG_DRIVERS_IMU_INVENSENSE_MPU9250=y
+       CONFIG_DRIVERS_BAROMETER_BMP280=y
+
+  7. boards/px4/fmu-v6x/init/rc.board_defaults
+     Change:
+       param set-default SYS_HAS_MAG 0  →  param set-default SYS_HAS_MAG 1
+       param set-default SYS_HAS_BARO 0 →  param set-default SYS_HAS_BARO 1
+       param set-default EKF2_BARO_CTRL 0  →  remove (re-enable baro fusion)
+       param set-default EKF2_MAG_TYPE 5   →  remove (re-enable magnetometer)
+     Remove source-level patches from Session 8:
+       accelerometerCheck.cpp and gyroCheck.cpp hacks — no longer needed
+       COM_ARM_HFLT_CHK 0 — no longer needed with real sensors
+     Add driver start commands (after uxrce_dds_client line):
+       mpu9250 -I -X -b 1 start
+       bmp280 -I -X -b 1 start
+
+  Always: rm -rf build/px4_fmu-v6x_default before rebuild after defconfig change.
+
+
+  --- SESSION 9 FINDINGS (2026-06-11 to 2026-06-14) ---
+
+  Goal: Execute Session 9 TODO — integrate the GY-91 (MPU9250 IMU + BMP280 baro)
+        over I2C1 (PB8/PB9) on the Nucleo-H753ZI fmu-v6x port. Hardware in hand.
+
+  OUTCOME: BMP280 fully working on I2C. MPU9250 BLOCKED — PX4's mpu9250 driver is
+           SPI-only by design. The whole GY-91 must move to SPI next session.
+
+  BOARD CHANGES MADE (I2C bring-up — all confirmed working):
+
+  1. nuttx-config/nsh/defconfig — uncommented:
+       CONFIG_I2C=y
+       CONFIG_I2C_RESET=y
+       CONFIG_STM32H7_I2C1=y
+       CONFIG_STM32H7_I2C_DYNTIMEO=y
+       CONFIG_STM32H7_I2C_DYNTIMEO_STARTSTOP=10
+
+  2. nuttx-config/include/board.h:
+       *** THE CRITICAL FIX ***
+       STM32_HSI_FREQUENCY  64000000ul -> 16000000ul
+       (PB8/PB9 I2C1 pin defines GPIO_I2C1_SCL_2 / SDA_2 were already present.)
+
+  3. src/i2c.cpp:
+       px4_i2c_buses[] = {}  ->  { initI2CBusExternal(1) }
+       (External = scannable + targeted by the -X driver flag. The "1" = STM32 I2C1,
+        matching CONFIG_STM32H7_I2C1 and the PB8/PB9 pins.)
+
+  4. src/spi.cpp:
+       Removed the stub  stm32_i2cbus_initialize(int port){return nullptr;}
+       and its #include <nuttx/i2c/i2c_master.h>.
+       (Once I2C is enabled in NuttX, NuttX provides the REAL stm32_i2cbus_initialize.
+        The stub becomes a duplicate-definition link error. px4_spi_buses[] stays {}.)
+
+  5. src/CMakeLists.txt — added i2c.cpp to the else()-branch drivers_board sources.
+
+  6. default.px4board — added:
+       CONFIG_SYSTEMCMDS_I2CDETECT=y
+       CONFIG_DRIVERS_IMU_INVENSENSE_MPU9250=y
+       CONFIG_DRIVERS_BAROMETER_BMP280=y
+
+  7. init/rc.board_sensors — added (uncommented; whole stock file was commented out):
+       mpu9250 -X -b 1 start
+       bmp280 -X -b 1 start
+
+  ROOT-CAUSE #1 — HardFault boot loop after first I2C build (the big one):
+     Decoded the crash via addr2line on the .elf:
+       PC 0x081054dc -> px4_platform_i2c_init at px4_init.cpp:104  (I2C_RESET(i2c_dev))
+       R0 = 0x00000000, CFSR = 0x8200 (precise bus error) => i2c_dev was NULL.
+     px4_i2cbus_initialize(1) -> stm32_i2cbus_initialize(1) returned NULL because
+     NuttX's STM32H7 I2C driver (arch/.../stm32h7/stm32_i2c.c:2759) does:
+       #if STM32_HSI_FREQUENCY != 16000000
+         return NULL;       // I2C bit-timing tables are precomputed for 16 MHz HSI
+       #endif
+     The H7 RCC hardcodes HSIDIV=4 (stm32h7x3xx_rcc.c:208) => real HSI = 64/4 = 16 MHz.
+     Our board.h wrongly DECLARED 64 MHz (a Session-5 clock-rework regression), so the
+     driver compiled to "return NULL". Fixing board.h to 16000000ul matches the silicon
+     and the proven stock value -> stm32_i2cbus_initialize became a real 0x80-byte func
+     (verified via nm/objdump: cmp r0,#1 / malloc / build instance, no early return).
+
+  ROOT-CAUSE #2 — "make finishes fine but nothing changes" (cost us two cycles):
+     a. git "dubious ownership" on the NuttX submodule aborts the build at ~3%
+        (px_update_git_header.py -> git rev-parse HEAD exit 128). Fix once:
+          git config --global --add safe.directory '*'
+        NOTE: this is per-$HOME. If you build inside Docker, set it INSIDE the container
+        too — the host gitconfig is not shared.
+     b. Incremental `make` does NOT track nuttx-config changes (defconfig AND board.h).
+        It exits 0 with "Built target" and reuses the cached NuttX -> stale binary.
+        MUST `rm -rf build/px4_fmu-v6x_default` after any nuttx-config edit.
+     c. st-flash silently writes whatever .bin is present even if the build failed.
+        ALWAYS verify freshness before flashing:
+          stat -c '%y' build/px4_fmu-v6x_default/px4_fmu-v6x_default.bin
+
+  VERIFICATION ACHIEVED:
+     - Board boots clean (no HardFault) after the HSI fix.
+     - i2cdetect -b 1  ->  0x68 (MPU9250) and 0x76 (BMP280) both ACK.
+         Detected with NCS/CSB/SDO FLOATING — the GY-91's onboard pulls hold NCS/CSB
+         high (I2C mode) and SDO low (addr 0x68). Wires not strictly needed for bring-up.
+     - bmp280 status -> Running on I2C Bus 1, Address 0x76; 852 samples, 0 comms errors.
+       (Proves the I2C bus is electrically solid — rules out signal-integrity issues.)
+
+  WIRING NOTE:
+     Correct I2C tie-downs are NCS->3.3V, CSB->3.3V, SDO/SAO->GND (two high, one low;
+     SDO low keeps MPU at 0x68). Attempting to add them caused an overcurrent/brownout
+     (OC light, GY-91 LED dim, NSH dead) => a wiring SHORT (3.3V<->GND), since logic
+     inputs draw no current. Left floating for now (works via onboard pulls).
+
+  ROOT-CAUSE #3 — THE BLOCKER: MPU9250 cannot run on I2C in PX4.
+     `mpu9250 -X -b 1 start` only printed usage: the CLI exposes -s/-S (SPI) but NO
+     -X/-I (I2C). Source confirms it is SPI-only by design:
+       - mpu9250_main.cpp:54   BusCLIArguments cli{false, true};  // i2c=false, spi=true
+       - MPU9250.cpp:46        MPU9250(...) : SPI(config), ...     // class IS-A SPI device
+       - There is no MPU9250_SPI.hpp (the main class is the SPI driver). MPU9250_I2C.cpp
+         exists but is an ORPHAN class never instantiated by the command path.
+     So flipping the flag is NOT enough; the I2C transport isn't wired to the command.
+     (bmp280 works on I2C because its driver is BusCLIArguments{true,true}.)
+
+     GY-91 constraint: the MPU and BMP SHARE the SCL/SDA pins, and SPI vs I2C signaling
+     can't coexist on the same wires => the ENTIRE module must move to SPI (bmp280's
+     driver is {true,true}, so it runs on SPI too; each chip uses its own chip-select).
+
+  --- NEXT SESSION (10): Move GY-91 to SPI ---
+
+     This rebuilds the SPI subsystem that was stripped to stubs in Session 5.
+
+     Rewire GY-91 for SPI (each chip gets its own CS; SCK/MOSI/MISO shared):
+       SCL     -> SPI SCK
+       SDA     -> SPI MOSI (SDI)
+       SDO/SAO -> SPI MISO (now the data OUTPUT, not an address pin)
+       NCS     -> CS for MPU9250 (MCU GPIO)
+       CSB     -> CS for BMP280  (MCU GPIO)
+       VIN->3.3V, GND->GND
+
+     Firmware (reverse of the I2C work):
+       1. defconfig — enable an STM32 SPI peripheral (e.g. CONFIG_STM32H7_SPI1=y),
+          pick pins that exist on the Nucleo headers (avoid Port I / Ethernet pins).
+       2. board.h — define GPIO_SPIx_SCK/MISO/MOSI + the two CS GPIOs.
+       3. src/spi.cpp — populate px4_spi_buses[] with initSPIBus(...) + TWO
+          initSPIDevice() entries (DRV_IMU_DEVTYPE_MPU9250, DRV_BARO_DEVTYPE_BMP280),
+          each with its CS pin. Remove the stm32_spibus_initialize/stm32_spiinitialize
+          stubs (NuttX provides them once SPI is enabled). Keep i2c.cpp as-is or drop it.
+       4. default.px4board — drivers already enabled; change start commands in
+          rc.board_sensors to the SPI form (mpu9250 -s ... / bmp280 -s ...).
+       5. rm -rf build + rebuild + verify .bin timestamp before flashing.
+
+     Verify: mpu9250 status (running => WHO_AM_I 0x71 confirmed it's a genuine MPU9250),
+             listener sensor_accel / sensor_gyro / sensor_baro publishing.
+     Then resume Phase B: re-enable mag/baro EKF2 params, drop Session-8 arming bypasses.
+
+
+  --- SESSION 11 FINDINGS (2026-06-26) ---
+
+  Goal: Execute Session 10 — move the GY-91 from I2C to SPI and get the IMU
+        (accel/gyro) publishing on the real board.
+
+  OUTCOME: IMU FULLY WORKING over SPI. Plot twist: the chip is an MPU6500, not an
+           MPU9250 (WHO_AM_I 0x70, a "China'd"/clone module). BMP280 is DEAD on SPI
+           (clone hardware limitation). Baro will be FAKED in HITL instead.
+
+  BOARD CHANGES MADE (SPI bring-up — all confirmed working):
+
+  1. nuttx-config/nsh/defconfig:
+       CONFIG_STM32H7_SPI1=y        (only SPI1 — not all 6; SPI2 board.h pins are
+                                     Port I, which does NOT exist on LQFP144)
+       NO DMA. Initially added CONFIG_STM32H7_SPI1_DMA=y + _DMA_BUFFER=1024 (stock
+       fmu-v6x form) — it HARDFAULTED on the first transfer (see ROOT-CAUSE #1).
+       Dropped both -> PIO transfers. CONFIG_SPI / CONFIG_SPI_EXCHANGE are auto-
+       selected by CONFIG_STM32H7_SPI1; do NOT add them manually.
+
+  2. src/CMakeLists.txt:
+       Re-added `arch_spi` to drivers_board target_link_libraries (else branch).
+       Session 5 had removed it; that library
+       (platforms/nuttx/src/px4/stm/stm32_common/spi/spi.cpp) provides the REAL
+       stm32_spiinitialize() / stm32_spibus_initialize() by reading px4_spi_buses[].
+       That is WHY Session 5 hand-stubbed those functions — they'd deleted their source.
+
+  3. src/spi.cpp:
+       Replaced the 3 stub lines with a populated table + validateSPIConfig:
+         constexpr px4_spi_bus_t px4_spi_buses[SPI_BUS_MAX_BUS_ITEMS] = {
+           initSPIBus(SPI::Bus::SPI1, {
+             initSPIDevice(DRV_IMU_DEVTYPE_MPU6500, SPI::CS{GPIO::PortE, GPIO::Pin7}),
+             initSPIDevice(DRV_BARO_DEVTYPE_BMP280, SPI::CS{GPIO::PortE, GPIO::Pin13}),
+           }),
+         };
+         static constexpr bool unused = validateSPIConfig(px4_spi_buses);
+       Stubs MUST be deleted (duplicate-symbol link error once arch_spi is linked —
+       same move as deleting the I2C stub in Session 9).
+       NOTE: used the SIMPLE constexpr scheme, NOT the stock fmu-v6x
+       px4_spi_buses_all_hw[] versioned form. fmu-v6x is normally a multi-HW-version
+       board (initSPIFmumID(V6X_0,...), runtime ADC version sense), but OUR board
+       defines neither BOARD_HAS_HW_SPLIT_VERSIONING nor BOARD_NUM_SPI_CFG_HW_VERSIONS,
+       so board_common.h defaults it to 1 -> spi.h makes px4_set_spi_buses_from_hw_version()
+       a no-op and px4_spi_buses IS our constexpr. The Nucleo has no version-sense
+       hardware anyway, so the versioned form would read garbage. Simple form is correct.
+       CS pins live INLINE in the table (initSPIDevice), NOT in board.h.
+
+  4. board.h: NO CHANGE. The SPI1 signal lines already existed and verified at the
+       pinmap level: GPIO_SPI1_SCK_1=PA5, GPIO_SPI1_MOSI_2=PB5, GPIO_SPI1_MISO_3=PG9,
+       all AF5. PG9 has no conflict (only the SPI1_MISO define references it).
+
+  5. src/board_config.h:
+       Restored `extern void stm32_spiinitialize(void);` (Session 5 left only the
+       comment block, deleted the declaration).
+
+  6. src/init.cpp:   *** THE KEY FIX ***
+       Added `stm32_spiinitialize();` in board_app_initialize(), right after
+       px4_platform_init() and before init_param_storage()/px4_platform_configure().
+       Session 5 deleted this call when SPI was stubbed. Without it _spi_busN stay
+       NULL (static zero-init) and the first chip-select NULL-derefs.
+
+  7. default.px4board:
+       CONFIG_DRIVERS_IMU_INVENSENSE_MPU9250=y -> ...MPU6500=y (clean rebuild needed).
+
+  8. init/rc.board_sensors:
+       mpu6500 -s -b 1 -R 0 start     (was mpu9250; -s=internal SPI, -b 1=SPI1,
+                                       -R 0=no rotation, start LAST)
+       bmp280 -s -b 1 start           (left in, but DEAD — see ROOT-CAUSE #3)
+
+  DEBUG JOURNEY (three sequential failures, each a different layer):
+
+  ROOT-CAUSE #1 — SPI DMA hardfault (precise bus error, CFSR 0x8200, BFAR!=0):
+     Crash in the mpu9250 task on the first SPI transfer. H7 SPI-DMA needs a
+     cache-coherent, DMA-reachable SRAM buffer; with MM_REGIONS=1 (AXI-only, from
+     Session 5) the DMA buffer landed in an unreachable region -> bus fault.
+     FIX: drop the two DMA defconfig lines -> PIO. (The .bin shrank 824 bytes,
+     confirming the DMA plumbing dropped out.) Re-add DMA only later, with a proper
+     non-cached SRAM section, if throughput ever demands it.
+
+  ROOT-CAUSE #2 — NULL deref in stm32_spi1select (CFSR 0x8200, BFAR=0x0):
+     addr2line PC 0x0810be4e -> stm32_spixselect (stm32_common/spi/spi.cpp:188),
+     dereferencing _spi_bus1 which was NULL. _spi_bus1 is assigned inside
+     stm32_spiinitialize()'s loop — and nothing was calling stm32_spiinitialize()
+     (deleted in Session 5). The px4_spi_buses table is just DATA; stm32_spiinitialize()
+     is the LOADER that reads it into _spi_busN and configures the CS GPIOs. Table
+     does nothing until the loader runs. FIX = #5 + #6 above.
+     MEMORABLE RULE: "wrote the address book but never opened it."
+
+  ROOT-CAUSE #3 — "no device on bus": WHO_AM_I read 0x70, expected 0x71.
+     Diagnostic: changed MPU9250.cpp:166 DEVICE_DEBUG -> PX4_WARN to print the actual
+     byte (same DEVICE_DEBUG<->PX4_* trick as Session 8). 0x70 is a CLEAN, REAL read
+     (not 0x00/0xFF) => SPI bus fully works; the chip just IDs as an MPU6500.
+     InvenSense WHO_AM_I: 0x68=MPU6000/6050, 0x70=MPU6500, 0x71=MPU9250, 0x73=MPU9255.
+     The GY-91 has MPU6500 silicon (or a clone marked 9250). MPU9250 = MPU6500 +
+     AK8963 mag in one package; a 0x70 means no/!genuine mag. Fine for us — we fly
+     mag-less anyway (Session 8 EKF2_MAG_TYPE 5). FIX = #3 (devtype) + #7 + #8.
+     CRITICAL: the spi.cpp devtype MUST change to DRV_IMU_DEVTYPE_MPU6500 too, or the
+     mpu6500 driver's selects won't match a CS in the table (stm32_spixselect matches
+     by devid which encodes the devtype).
+
+  VERIFICATION ACHIEVED (IMU):
+     mpu6500 status -> Running on SPI Bus 1, bad register: 0, bad transfer: 0, 800 Hz.
+     listener sensor_accel -> device_id Type 0x36 (MPU6500), SPI:1; x/y/z magnitude
+       ~9.65 m/s^2 = gravity, correctly split by board tilt. temp ~29.6 C.
+     listener sensor_gyro  -> ~0.01 rad/s stationary (bias/noise only). CORRECT.
+     (FIFO overflow/reset counters showed small static startup values — harmless.)
+
+  BMP280 — DEAD ON SPI (accepted, not a blocker):
+     Same byte-read diagnostic on BMP280.cpp:63 (print actual chip-id). It reads
+     0x00 (expected 0x58). MPU reads clean on the SAME shared MISO (PG9), so the bus
+     is fine — the baro just returns nothing when selected. Most likely the clone's
+     BMP280 SDO is NOT routed to the shared SDO/SAO pad (common GY-91 limitation;
+     the baro was only ever wired for I2C / hangs off the MPU aux-I2C). It ACK'd on
+     I2C in Session 9 (real BMP280, 0x58) but cannot talk 4-wire SPI here. PX4's
+     bmp280 driver is 4-wire only — no firmware fix. Optional multimeter check:
+     CSB pad<->PE13 continuity + PE13 idle ~3.3V; if good, it's the SDO routing.
+
+  FINAL SPI PIN MAP (locked):
+     PA5  SCK   <- GY-91 SCL
+     PB5  MOSI  <- GY-91 SDA
+     PG9  MISO  <- GY-91 SDO/SAO   (in SPI mode this is data-out, NOT an addr pin)
+     PE7  CS    <- GY-91 NCS  (MPU6500)
+     PE13 CS    <- GY-91 CSB  (BMP280, dead)
+     VIN <- 3.3V (onboard LDO; leave the GY-91 "3V3" pin unconnected)  GND <- GND
+
+  BUILD & FLASH (unchanged):
+     cd /home/inigo/ros2_ws/PX4-Autopilot
+     rm -rf build/px4_fmu-v6x_default   (after any nuttx-config OR .px4board change)
+     make px4_fmu-v6x_default
+     st-flash write build/px4_fmu-v6x_default/px4_fmu-v6x_default.bin 0x08000000
+
+  --- NEXT SESSION (12): Fake barometer in HITL + better SLAM ---
+
+  The real IMU now feeds EKF2 directly, so the bridge no longer injects vehicle_imu.
+  Replace the dead onboard baro with a SIMULATED one (the HITL way: real hardware =
+  IMU, sim provides everything else). Memorable: you HAND PX4 A PRESSURE, PX4 DERIVES
+  THE ALTITUDE (VehicleAirData getAltitudeFromPressure).
+
+  Pipeline: bridge(alt->Pa) -> /fmu/in/sensor_baro (XRCE) -> sensors/VehicleAirData
+            -> vehicle_air_data.baro_alt_meter -> EKF2 baro fusion (cs_baro_hgt).
+  Inverse barometric formula:  P = 101325 * (1 - alt/44330)^5.255
+
+  Steps:
+   1. dds_topics.yaml: add subscription /fmu/in/sensor_baro (px4_msgs::msg::SensorBaro).
+      Compiled into firmware -> rebuild. (Same as the Session-3 sensor_gps add.)
+   2. fake_baro_bridge.py (new, sar_bringup/scripts/), twin of fake_gps_bridge.py:
+        Stage 2a: publish a CONSTANT pressure (488 m ref ~95600 Pa) @20Hz to prove
+                  the pipe (EKF2 sees a baro) before any Gazebo coupling.
+        Stage 2b: subscribe to Gazebo altitude (/model/x500/pose or NavSat), compute
+                  pressure live so it tracks simulated flight.
+        SensorBaro fields: wall-clock timestamp/timestamp_sample (int(time.time()*1e6)),
+        device_id non-zero (e.g. 0x42), pressure (Pa), temperature ~15-30, error_count 0.
+        Because the real BMP isn't running, the injected baro is the ONLY sensor_baro
+        instance -> VehicleAirData auto-selects it (no device-id selection fight).
+   3. EKF2: re-enable EKF2_BARO_CTRL; decide height ref (keep EV primary + baro backup,
+      or baro primary). Note Session 8 ran EKF2_BARO_CTRL 0 / EKF2_HGT_REF 3 (EV).
+   4. Verify: listener sensor_baro -> listener vehicle_air_data (baro_alt_meter) ->
+      estimator_status cs_baro_hgt true.
+
+  Cleanup TODO: revert the two debug PX4_WARN prints
+     (MPU9250.cpp:166 — driver no longer even compiled; BMP280.cpp:63).
+  Optional hardware: a dedicated baro breakout (BMP280/BME280/BMP388) on its own CS
+     (e.g. PE15), SDO properly broken out, for the real custom-PCB flight controller.
+

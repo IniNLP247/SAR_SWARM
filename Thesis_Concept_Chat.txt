@@ -1,0 +1,997 @@
+SESSION 10 — 2026-08-08 (Updated 2026-08-11)
+Topic: Gazebo Environment Finalization, Tightly-Coupled LIO Architecture Blueprint & Foundation
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Finalize the manual placement of physical assets in the Gazebo `depot_world.sdf` to create a dense, feature-rich testing environment for LiDAR. Formally document the failure mode of loosely-coupled ICP and begin the architectural pivot to a tightly-coupled FAST-LIO2 pipeline (IESKF + ikd-Tree) in native C++ (`sar_core`) to eliminate geometric degeneracy.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Environment Finalization (`depot_world.sdf`):
+   - Positioned large-scale physical assets (`aperture_truck`, `zil_133540`, `asia_building`) to prevent LiDAR geometry collapse outside the depot.
+   - Formalized a 31-tree Oak Park via radial ring + 4x5 grid; locked coordinates via bulk pose-extraction script.
+
+2. Loosely-Coupled ICP Failure Root Cause:
+   - Transitioning from depot to exterior caused Hessian rank deficiency in KISS-ICP. PX4 EKF2 fused the sliding degenerate odometry as truth, fighting the IMU and diverging.
+   - Pivot Decision: Replace loosely-coupled KISS-ICP bridge with native C++ FAST-LIO2 (Iterated Error-State Kalman Filter on $SO(3)$ manifolds + ikd-Tree) publishing directly to `/fmu/in/vehicle_visual_odometry` at 50–100Hz.
+
+3. Process Cleanup & Decoupled Architecture Theory:
+   - Flushed hanging zombie processes (gz, px4, ruby) and identified WSL2 Vmmem caching.
+   - Formalized Decoupled Architecture: Local flight odometry stays continuous in `odom` frame; global loop closure ($O(N^3)$ pose graph) is strictly asynchronous in `map` frame to avoid PID derivative kicks.
+
+4. Core Architecture Blueprint & Scaffolding (`sar_core`):
+   - Configured `sar_core/package.xml` and `sar_core/CMakeLists.txt` (C++17, -O3, Eigen3, PCL, OpenMP, px4_msgs).
+   - Implemented `include/sar_core/common.hpp`:
+     * Lie Group $SO(3)$ operations: `skew_symm` ($[\mathbf{v}]_\times$), `exp_so3` (Rodrigues' Formula with Taylor small-angle guard), `log_so3` (trace extraction with numerical clamping), `right_jacobian_so3` ($\mathbf{J}_r$).
+     * 18-DOF Manifold State structure ($\mathbf{R} \in SO(3), \mathbf{p}, \mathbf{v}, \mathbf{b}_g, \mathbf{b}_a, \mathbf{g}, \mathbf{P}_{18 \times 18}$).
+     * Manifold Retraction `boxplus` ($\mathbf{x} \boxplus \delta \mathbf{x}$) and Difference `boxminus` ($\mathbf{x}_1 \boxminus \mathbf{x}_2$).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FAST-LIO2 TIGHTLY-COUPLED ARCHITECTURAL BLUEPRINT (`sar_core`)
+
+```
+sar_core/
+├── include/sar_core/
+│   ├── common.hpp          [DONE] State definitions (18-DOF), Lie Algebra on SO(3), Boxplus/Boxminus
+│   ├── ikd_Tree.hpp        [DONE] Incremental KD-Tree (O(log N) dynamic point insertion, deletion, k-NN)
+│   ├── imu_processor.hpp   [TODO] IMU high-rate queue, forward propagation, point-cloud motion deskewing
+│   └── ieskf.hpp           [TODO] Iterated Error-State Kalman Filter core, Gauss-Newton manifold update
+├── src/
+│   ├── ikd_Tree.cpp        [TODO] ikd-Tree memory management, tree rebalancing, box-wise downsampling
+│   ├── imu_processor.cpp   [TODO] Kinematic state integration on SO(3), covariance propagation
+│   ├── ieskf.cpp           [TODO] Point-to-plane residual formulation, Sherman-Morrison-Woodbury inversion
+│   └── fast_lio_node.cpp   [TODO] ROS 2 Node: subscriptions, pointcloud pipeline, direct PX4 EV publisher
+└── CMakeLists.txt          [DONE] C++17 build targets and optimizations
+```
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Implement `include/sar_core/ikd_Tree.hpp` and `src/ikd_Tree.cpp` for real-time dynamic map indexing.
+2. Implement `include/sar_core/imu_processor.hpp` and `src/imu_processor.cpp` for IMU integration and point deskewing.
+3. Implement `include/sar_core/ieskf.hpp` and `src/ieskf.cpp` for the point-to-plane iterated Kalman measurement update.
+4. Build and wire `src/fast_lio_node.cpp` to ingest `/fmu/out/vehicle_imu` and `/x500/lidar/points`, publishing directly to `/fmu/in/vehicle_visual_odometry`.
+5. Validate stable indoor/outdoor flight relying entirely on tightly-coupled LIO pose estimates.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 9 — 2026-08-06
+Topic: Gazebo Ogre2 Depth Camera Fix, EKF2 Velocity Frame Misalignment, and Geometric Degeneracy Proof
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Diagnose and resolve the erratic drone flight controls and visual depth buffer collisions preventing SLAM data collection. Validate LiDAR SLAM trajectory vs PX4 EKF2 trajectory to capture the impact of geometric degeneracy in featureless environments.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Gazebo Depth Camera Viewport Bug Resolved:
+   - Identified that Gazebo's Ogre2 rendering engine struggles with deeply nested identical sensor names (Oak-D forward and downward cameras).
+   - Fix: Duplicated `OakD-Lite` model into `OakD-Lite-Down` and deleted the downward-facing depth camera block completely, relying purely on the RGB sensor. This isolated the depth buffers and eliminated the "viewport glitch" where the depth cameras randomly toggled feeds.
+
+2. EKF2 Velocity Frame Misalignment (The "Swoop" Crash) Fixed:
+   - Root Cause: KISS-ICP twist output is locally in the Body FLU frame. The `ev_bridge.py` mapped this to `VELOCITY_FRAME_NED` (World frame). Consequently, body-relative movements were interpreted as World North-East-Down movements by the EKF, causing the position controller to violently fight phantom cross-track errors.
+   - Secondary Fix: LiDAR odometry velocity (at 5Hz) is too mathematically noisy for EKF fusion. Forced `ev_msg.velocity` to `NaN` and `VELOCITY_FRAME_UNKNOWN` (0) so PX4 exclusively fuses Position/Attitude and derives its own smooth velocity via IMU pre-integration. Flight stability completely restored.
+
+3. Geometric Degeneracy & SLAM Data Analysis:
+   - Successfully recorded a rosbag mapping the depot interior and exiting to the empty Gazebo exterior.
+   - Diagnosed an RViz `tf` tree failure caused by `rosbag2` missing transient-local TF publications. Fixed by running `kiss_icp_node` live over the recorded pointcloud bag to regenerate the TF tree offline.
+   - Wrote a custom Python script (`plot_trajectories.py`) that extracted KISS-ICP SLAM positions and PX4 EKF2 positions into a comparative X/Y plot.
+   - Result: Successfully plotted and proved geometric degeneracy. The LiDAR algorithm maintained perfect lock inside the feature-rich warehouse but instantly lost rank and diverged into a 20-meter zig-zag the moment it hit the featureless open field outside, dragging the EKF with it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Modify `depot_world.sdf` to populate the featureless exterior with Gazebo Fuel assets (trees, containers, high-contrast ground textures).
+2. Establish the groundwork for a Tightly-Coupled Sensor Fusion pipeline (VIO + Lidar + IMU).
+3. Transition from Python orchestration scripts to a high-frequency native C++ `rclcpp` node to handle the intense matrix math (Eigen, Factor Graphs) required for tightly-coupled fusion without Python GIL latency.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 8 — 2026-07-26
+Topic: Dual-Camera SAR Architecture, SLAM Odometry Validation, and External Vision Pivot
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Integrate a dual RGB-D camera architecture for simultaneous terrain mapping and top-down YOLO detection. Validate the KISS-ICP SLAM to PX4 EKF2 fake-GPS fusion pipeline in-flight. Pivot architecture from fake-GPS geodetic injection to true Cartesian External Vision (EV) fusion to resolve fatal coordinate frame misalignment on mountainous terrain.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Dual-Camera SAR Architecture:
+   - Evaluated the necessity of dual cameras for search and rescue: one straight down (-90 pitch) for pure YOLO human detection, and one forward-tilted (-45 pitch) for terrain mapping and secondary YOLO detection.
+   - Upgraded `mono_cam` from generic camera to a pristine `rgbd_camera` running at true 1080p (1920x1080) in `mono_cam/model.sdf`.
+   - Spatially configured `x500_mono_cam_down/model.sdf` to avoid LiDAR occlusion:
+     - Top-Down Camera mounted rear-underslung (X=-0.10, Z=-0.10).
+     - Forward-Tilted Camera mounted top-nose (X=+0.15, Z=+0.05), looking over the underslung LiDAR.
+   - Resolved Gazebo `merge='true'` namespace collisions when invoking two identical `mono_cam` includes.
+
+2. SLAM-to-PX4 Fake-GPS Validation (Flight Test):
+   - Flown manual test to observe the `fake_gps_bridge.py` outputs.
+   - Verified that `sensor_gps` successfully locks at 10Hz and `vehicle_odometry` publishes in PX4.
+   - Discovered a MASSIVE divergence between KISS-ICP local Cartesian coordinates and PX4 fused NED coordinates during flight.
+
+3. Root Cause of Divergence & The External Vision Pivot:
+   - Flaw 1 (Magnetic Misalignment): KISS-ICP arbitrarily aligns its ENU X-axis to the drone's spawn orientation. PX4 aligns its NED X-axis to the Gazebo Magnetic Field vector. The mismatch caused the X and Y coordinate grids to rotate relative to each other, warping the fake-GPS trajectory.
+   - Flaw 2 (Altitude Drift): PX4 EKF2 was fusing the fake-GPS altitude with barometric drift. On a mountain, this caused the Z-axis to report -4.4m when SLAM correctly read 2.8m.
+   - The Fix (Altitude): Implemented a plan to ground the altitude to the physical mountain by switching `EKF2_HGT_REF` to 2 (Range Sensor), utilizing the bottom-mounted GPU LiDAR rangefinder.
+   - The Fix (X/Y Fusion): Abandoned the `fake_gps_bridge.py` concept entirely. The geodetic Lat/Lon conversion creates too much arbitrary warping.
+   - Pivoted to PX4's dedicated **External Vision (EV)** pipeline. Next step is to build an `ev_bridge.py` to feed KISS-ICP's pure Cartesian 0,0,0 X/Y/Z data directly into `/fmu/in/vehicle_visual_odometry` and configure `EKF2_EV_CTRL = 3` and `EKF2_GPS_CTRL = 0`.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Rip out `fake_gps_bridge.py` and replace it with `ev_bridge.py` formatting `px4_msgs/VehicleVisualOdometry`.
+2. Update PX4 params (`EKF2_EV_CTRL=3`, `EKF2_HGT_REF=2`, `EKF2_GPS_CTRL=0`) via `gcs_heartbeat.py`.
+3. Validate the new Cartesian EV fusion with a second manual flight test.
+4. Proceed to Autonomous Waypoint Following from SLAM pose.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 7 — 2026-07-23
+Topic: Architecture Pivot — Dropping Fake X-Trees for One-Shot Tactical Teleportation
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Resolve severe CPU bottlenecks caused by Gazebo ECM processing 5,000 Fake X-Tree visual entities. Shift from continuous dynamic LOD pooling to a static "mission area" deployment to ensure robust SLAM map consistency.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. CPU Bottleneck Identified & Addressed:
+   - Despite consolidating 2,500 trees into a single `<model>`, Gazebo's Entity Component Manager (ECM) still bottlenecked the CPU thread iterating over 5,000 `<visual>` planes, tanking FPS regardless of low GPU/RAM utilization.
+   - Fix: Discarded the Fake X-Tree cross-billboard methodology completely. 
+
+2. Tactical One-Shot Teleportation (`forest.py`):
+   - Scrapped the continuous 10Hz ROS2 treadmill loop.
+   - New Architecture: 500 standard `Pine_Tree` models are baked into `forest_world_base.sdf` at `Z=-100`. 
+   - A one-shot ROS2 node (`forest.py`) executes during launch, calculates heightmap intersections for a localized mission bounding box, and fires async `SetEntityPose` commands via `ros_gz_interfaces` to snap the trees to the surface.
+   - Result: Zero continuous ROS2 overhead during flight. The environment remains totally static for KISS-ICP, eliminating SLAM loop-closure drift.
+
+3. CMake & Signal Handling Diagnosed:
+   - `colcon build` wasn't installing the `scripts` folder; added `scripts` to `install(DIRECTORY...)` in `sar_simulation/CMakeLists.txt` to expose `forest.py` to `ros2 launch`.
+   - Verified that `SIGTERM` (exit code -15) during `Ctrl+C` is standard behavior for heavy processes (Gazebo/PX4) failing to flush memory within 5 seconds of `SIGINT`, not a runtime crash.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Advance SLAM pipeline and waypoint autonomous navigation into the newly established static mission area.
+2. Formulate SAR (Search and Rescue) target injection within the forest canopy.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 6 — 2026-07-22
+Topic: Fake X-Tree "Cross-Billboard" implementation & ROS2 World Compiler Pipeline
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Implement the first half of the Object Pooling architecture: building the ultra-lightweight distant tree model and automating the injection of 4,000 of them into Gazebo at launch without freezing the SDF file.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Fake X-Tree Model Created:
+   - Designed a "Cross-Billboard" tree model (`Fake_Pine_Tree`) that consists of only two intersecting 2D planes mapped with a transparent PNG (`fake_pine.png`). 
+   - Kept the same `<cylinder>` collision trunk so LiDAR still behaves identically for SLAM (KISS-ICP), while GPU rendering cost drops to 4 polygons per tree. 
+   - This allows thousands of trees to be rendered simultaneously without Ogre2/GPU failure.
+
+2. ROS2 World Compiler Pipeline:
+   - Problem: Hardcoding 4,000 `<include>` blocks into an SDF file makes it unreadable and prone to editor crashes. Native `<population>` tags fail to match uneven heightmap Z-altitudes.
+   - Fix: Transitioned to a JIT (Just-In-Time) compiler approach. 
+   - Renamed standard world to `forest_world_base.sdf` with an `<!-- INJECT_FOREST_HERE -->` placeholder.
+   - Refactored `generate_forest.py` into a callable `build_world()` function.
+   - Modified `forest_sim.launch.py` to import and execute `build_world()` before Gazebo boots. It reads the base SDF, calculates exact (X,Y,Z) coordinates for 4,000 trees on the `argus_heightmap`, injects the XML, and outputs the final `forest_world.sdf` for Gazebo.
+
+3. OOM Swap Death & Mega-Model Architecture (RAM Optimization):
+   - Problem: 3,000 individual `<include>` tags in the SDF caused the Gazebo Entity Component Manager (ECM) to allocate 15,000+ internal entities. This exhausted the 16GB of System RAM (12.7GB for just 1,000 trees), causing Linux to thrash the swap file and hard-lock the CPU.
+   - Fix Part 1 (Physics): Deleted the `<cylinder>` collision block entirely from the `Fake_Pine_Tree` model. Distant trees are now purely visual. The LiDAR will bounce off the trunks of the 100 "Real Trees" that teleport into the active area.
+   - Fix Part 2 (Mega-Model): Rewrote `generate_forest.py` to stop generating `<include>` tags. Instead, it generates a single `<model>` and `<link>`, dumping all 3,000+ visual planes directly into it with calculated absolute world coordinates.
+   - Result: Gazebo now parses 1 single model instead of 3,000. RAM usage plummeted to 8.01GB for 1,000 trees and 8.56GB for 1,500 trees. The linear RAM scaling bottleneck is broken.
+
+4. GPU Standardization:
+   - Added an alias to `~/.bashrc` (`alias launch_forest='__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia ros2 launch sar_bringup forest_sim.launch.py'`) to automatically force discrete NVIDIA GPU rendering inside the Docker environment.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Push the Mega-Model tree count closer to 3,000-4,000 and monitor FPS/RAM to find the stable ceiling.
+2. FINISH `movement_sitl.py` rewrite to enable manual keyboard teleop flight.
+3. Write the ROS2 Object Pool Director node to start swapping the 100 hidden "Real Trees" over the Fake X-Trees as the drone flies.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 5 — 2026-07-21
+Topic: Gazebo Simulation Optimization, Procedural Forest Generation, and Object Pooling LODs; movement_sitl.py pending
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Fix Gazebo performance crashes caused by attempting to load 1000+ default tree models. Optimize the environment for LiDAR simulation, improve GUI quality of life, and design a scalable LOD system for dense forests (1000-4000 trees) without GPU failure.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Crash Root-Cause & Tree Optimization:
+   - Attempting to load 1000 default `Oak_Tree`/`Pine_Tree` models caused severe CPU/GPU bottlenecking and required a hard reset.
+   - Root cause identified: The default models use the full high-poly `.dae` mesh for their `<collision>` geometry. Firing 115,200 LiDAR rays/sec against thousands of complex meshes crashes the ODE physics engine.
+   - Fix: Created an `Optimized_Pine_Tree` model. Kept the beautiful `.dae` visual mesh (scaled up to 20m tall) but completely replaced the `<collision>` block with a mathematically simple `<cylinder>`.
+
+2. Map & Procedural Generation:
+   - Wrote a Python script (`generate_forest.py`) using PIL to read the heightmap image, pick random (X,Y) coordinates, calculate the exact Z altitude, and procedurally generate `<include>` XML blocks.
+   - Swapped out the old cropped Japanese Alps heightmap for a 'no crop' `argus_heightmap.png`, eliminating the sharp cliffs/drops at the edges of the 3000x3000 map.
+   - Added a `sink_depth` (1-2m) to the tree generation script so trees embed naturally into sloped terrain without floating.
+
+3. Gazebo GUI Enhancements:
+   - Added `<sky></sky>` to the `<scene>` block in `forest_world.sdf` for realistic daytime lighting.
+   - Replaced default GUI layout by creating a custom `forest_gui.config` based on the Harmonic defaults. Adjusted `MinimalScene` to spawn the user camera at 445m altitude and increased `far` clip distance to 15km to prevent the terrain from culling. Updated `forest_sim.launch.py` to use `--gui-config`.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEW ARCHITECTURE: ROS2 Object Pooling Director (The "Ghost of Tsushima" LOD System)
+
+   - Problem: We need 4,000 trees to make a realistic dense sector, but 4,000 high-poly visual meshes will still throttle the GPU.
+   - Rejected Solution: Native Gazebo `<level>` swapping or spawn/destroy services (causes physics stuttering). True camera-facing imposters (requires complex custom Ogre2 shaders).
+   - Chosen Solution (Object Pooling):
+     1. Procedurally scatter 4,000 ultra-cheap "Fake X-Trees" (2 intersecting planes with a tree PNG texture) across the map.
+     2. Spawn exactly 100 "Real 3D Trees" hidden underground as a pool.
+     3. Write a ROS2 Director node that tracks the drone's odometry. At 10Hz, it finds the 100 Fake Trees closest to the drone and uses Gazebo's `/set_pose` service to teleport the 100 Real Trees from underground to perfectly overlap them (while hiding the Fake Trees).
+   - Benefit: The drone/observer always sees photorealistic trees nearby, while the distant forest is cheap. Zero GPU crashes, zero physics stuttering.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+
+1. FINISH `movement_sitl.py` rewrite (paused during Session 4) to enable manual keyboard teleop flight.
+2. Build the "Fake X-Tree" model using a transparent PNG.
+3. Write the ROS2 Object Pool Director node to orchestrate the teleportation logic.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 4 — 2026-07-20
+Topic: EKF2_GPS_CTRL corruption root-caused and permanently fixed; cs_gnss_pos
+confirmed True with SLAM-as-GPS; started manual/teleop flight-test rig
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Resume the Session-3 blocker (GPS reaches EKF2 but never fuses) and drive it
+to resolution. Deliberate pivot this session: pause STM32H753 custom-port
+HITL work, focus purely on getting SLAM-as-GPS fusion validated in SITL — the
+core thesis dependency.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+LATENCY BISECT — thorough this time, caught a false-positive along the way
+
+1. Re-enabled native Gazebo GPS (SIM_GZ_EN_GPS=1) via pxh to test a
+   zero-transport-latency source, per Session-3's queued next step.
+2. FIRST ATTEMPT WAS CONFOUNDED: fake_gps_bridge.py was still running
+   concurrently (launch timeline was past its t=180s activation), so EKF2 was
+   receiving native GPS AND synthetic SLAM-GPS at once. Caught via
+   `ros2 topic hz /fmu/in/sensor_gps` still showing a steady 10Hz with
+   SIM_GZ_EN_GPS=1 set — killed the fake_gps_bridge process
+   (`pgrep -af fake_gps_bridge` / kill) for a clean single-source test.
+3. CLEAN RESULT: even with only native, zero-injection-latency GPS active,
+   fusion still failed identically to the fake-GPS case —
+   failsafe_flags: local_position_invalid=True, global_position_invalid=True,
+   local_velocity_invalid=True — despite perfectly healthy GPS data
+   (fix_type=3, satellites_used=10, sane eph/hdop) and an EKF2 instance that
+   had been running 9+ minutes (69547+ update cycles), ruling out "just needs
+   more alignment time."
+   -> CONCLUSION: latency was never the real problem. Both bisect branches
+   failed for the same reason — see below. Also noted: native GPS shows the
+   same ~110ms timestamp_sample-to-timestamp gap as the fake feed; this is
+   normal GPS-receiver processing latency (matches PX4's default
+   EKF2_GPS_DELAY), not an XRCE artifact — the whole "injection latency"
+   theory from Session 3 was chasing a red herring.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ROOT CAUSE FOUND AND FIXED — EKF2_GPS_CTRL corruption, traced to source
+
+`param show EKF2_GPS_CTRL` -> 1088421888 (same corrupted value as Session 3:
+0x40E00000, the IEEE-754 float32 encoding of 7.0, misread as a raw int32).
+Explains everything: estimator_status_flags showed cs_gnss_pos=False,
+cs_gnss_vel=False, cs_gps_hgt=False, cs_gnss_yaw=False — GPS globally
+disabled at the EKF2 config level the whole time, for both bisect branches
+identically.
+
+Session 3 suspected BSON persistence / a stray QGC connection and left it
+unresolved. Actual root cause found this session:
+  sar_bringup/scripts/gcs_heartbeat.py line 29 (was):
+      mav.param_set_send(1, 1, b'EKF2_GPS_CTRL', 7, MAV_PARAM_TYPE_INT32)
+  This calls the RAW low-level conn.mav.param_set_send(), which does no
+  type-aware encoding — pymavlink's higher-level conn.param_set_send()
+  wrapper doesn't either (checked source: it just forwards to the same raw
+  call). MAVLink's PARAM_SET wire field param_value is ALWAYS float32.
+  Passing plain Python int 7 causes a genuine numeric conversion (7 -> 7.0)
+  before packing, so the wire bytes are float32(7.0)'s bit pattern
+  (0x40E00000). PX4 receives param_type=INT32, reinterprets those same bytes
+  directly as int32, and gets 1088421888. The param_type argument is only a
+  receiver-side label — it does NOT make pymavlink encode the sender side
+  correctly.
+  -> This is why the corruption "recurred every boot" — it was never a
+  leftover saved value, gcs_heartbeat.py was RE-INJECTING the bug on every
+  single launch (fires at t=140s). The three other param_set_send calls in
+  that file (COM_LOW_BAT_ACT=0, EKF2_EV_CTRL=0, EKF2_EV_QMIN=0) were
+  accidentally safe because float32(0.0)'s bit pattern is all-zero, identical
+  to int32(0). EKF2_GPS_CTRL=7 was the only nonzero int value sent this way,
+  so it was the only one that visibly broke.
+
+  FIX (permanent, applied to gcs_heartbeat.py):
+      import struct
+      def int_param(value: int) -> float:
+          return struct.unpack('<f', struct.pack('<i', value))[0]
+  All four param_set_send calls wrapped with int_param(...) — pre-packs the
+  int32's raw bytes and reinterprets them as float32 BEFORE pymavlink's
+  normal float32 packing runs, so the bytes that hit the wire are the correct
+  int32 encoding. Verified with a byte-level demo (struct.pack/unpack)
+  showing the naive path produces 1088421888, the fixed path recovers 7.
+
+  LESSON (reusable pattern, same class as Session 3's init-script-comment and
+  set-vs-set-default gotchas): any raw mav.param_set_send() call for a
+  non-REAL32 PX4 param MUST pre-encode the value via this bit-reinterpretation
+  trick, or MAVLink will silently corrupt it. param_type alone does nothing
+  on the sender side.
+
+  Live-fixed via pxh first (`param set EKF2_GPS_CTRL 7`) to confirm before
+  touching the script: ekf2 status flipped to local position=1, global
+  position=1 immediately with native GPS.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+MILESTONE — cs_gnss_pos = True with the SYNTHETIC (fake_gps_bridge/SLAM) feed
+
+With the gcs_heartbeat.py fix in place and native GPS back off (airframe
+default), re-ran with fake_gps_bridge active as normal. estimator_status_flags
+now shows cs_gnss_pos: True — PX4 is accepting SLAM-derived pose as its
+position reference for the first time since Session 2 started this effort.
+Every previous blocker (EV fusion never latching, the latency red herring,
+the GPS_CTRL corruption) is cleared at once.
+
+Sanity-checked values while stationary: vehicle_gps_position and
+vehicle_local_position agree (ref_lat/ref_lon match, local x/y/z ~0 near
+home), dead_reckoning: False (confirms real aiding-source fusion, not pure
+IMU dead reckoning). Noted but not investigated: heading_good_for_control was
+False at rest — watch for this if yaw-dependent behavior looks off later.
+
+Build-order item "SLAM -> PX4 odometry validated in flight" is now
+functionally unblocked — pending an actual flight test (see NEXT STEPS).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+MOVEMENT_SITL.PY REWRITE — manual/teleop control, in progress
+
+Before attempting the first real SLAM-driven flight, decided to rebuild
+movement_sitl.py as a manually-controlled (keyboard teleop) offboard node
+instead of the old fixed climb-then-hover script, to allow flying the drone
+around by hand and visually validating SLAM tracking (and later, point-cloud
+"reconstruction" of the search area) before trusting any autonomous logic.
+
+Control scheme decided (War Thunder-style, hold-to-move/release-to-stop):
+  w/s = forward/back, a/d = strafe left/right, q/e = yaw left/right,
+  z/x = climb/descend. Rejected literal Shift/Ctrl for climb/descend — plain
+  terminal stdin can't report bare modifier keypresses at all (no companion
+  letter), and hold-to-move in general needs real press/release events, which
+  terminal stdin doesn't have either (no release events for ANY key). Settled
+  on pynput (X11-backed global key listener, confirmed DISPLAY=:1 available)
+  for genuine press/release detection.
+    - pynput not available via apt (no python3-pynput package); installed via
+      `python3 -m pip install --break-system-packages pynput` (system is a
+      PEP-668 externally-managed environment; matches how pymavlink/rclpy are
+      already installed system-wide here, so no venv).
+
+Rebuilt incrementally, old file deleted and restarted from scratch:
+  - Publishers unchanged: offboard_pub, trajectory_pub, vehicle_command_pub
+    (/fmu/in/offboard_control_mode, /fmu/in/trajectory_setpoint,
+    /fmu/in/vehicle_command).
+  - 10Hz timer + heartbeat loop (OffboardControlMode velocity=True,
+    TrajectorySetpoint with NaN-guarded unused fields) — confirmed via
+    `ros2 topic hz /fmu/in/trajectory_setpoint` settling to a rock-solid
+    10.000 Hz (initial low reading was just ros2 topic hz's own averaging
+    window warming up, not a real rate problem — same pattern seen earlier
+    with /fmu/in/sensor_gps in Session 3).
+  - _send_command() helper added for VehicleCommand (arm/mode-switch), wraps
+    target/source system=1 component=1, from_external=True.
+  - Tick-based phase state machine re-added (PREFLIGHT_TICKS -> stream only;
+    OFFBOARD_TICKS window -> repeated DO_SET_MODE(1,6); ARMING_TICKS window ->
+    repeated COMPONENT_ARM_DISARM(1); post-arm -> hold). Mirrors the old
+    script's proven structure. NOT YET FLIGHT-TESTED in this rewrite.
+  - Added VehicleLocalPosition subscription (/fmu/out/vehicle_local_position)
+    for self._heading, needed because q/e yaw control makes body-relative
+    "forward" necessary (world-fixed forward would feel wrong the instant you
+    yaw). CAUTION: this exact topic was flagged in Session 3 as having an
+    XRCE "no publisher over ROS" quirk despite being correctly listed in
+    dds_topics.yaml (rate_limit 50, confirmed still present in the yaml this
+    session) — NOT yet re-verified live with the sim running. Must confirm
+    with `ros2 topic echo /fmu/out/vehicle_local_position` before trusting
+    self._heading in flight.
+  - Added pynput keyboard.Listener (on_press/on_release) maintaining a live
+    self._keys_held set. Used key.char.lower() on both add and discard
+    specifically to avoid a stuck-key bug: Shift/CapsLock can make a key's
+    .char differ in case between its press and release event, which would
+    silently desync the set and leave a "key" stuck held forever.
+  - DESIGNED, not yet written/tested: key -> body velocity -> world NED
+    velocity mapping. w/s -> vx_body, a/d -> vy_body, z/x -> vz, q/e ->
+    yawspeed; vx_body/vy_body rotated into world frame via standard 2D
+    rotation using self._heading. Only to be active in the post-arm branch —
+    all earlier phases force zero velocity regardless of keys held, for
+    safety.
+
+Conceptual note pinned down this session (for future reference): our node
+implements NO control loop of its own (no PID, no error/feedback) — it is
+purely a setpoint/reference generator. All actual closed-loop control (PID
+cascade: mc_pos_control -> mc_att_control -> mc_rate_control) lives inside
+PX4, invisible to us. self._heading is used only as a coordinate transform on
+our outgoing command, not as feedback.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS (start here next session)
+
+1. Write the designed key->velocity mapping into movement_sitl.py (see above
+   — algebra already worked out, just needs typing/wiring into the post-arm
+   branch, replacing the tsp.velocity=[0,0,0] placeholder).
+2. Before trusting self._heading: confirm /fmu/out/vehicle_local_position is
+   actually live over ROS2 with the sim running (`ros2 topic echo`) — the
+   Session 3 "no publisher" quirk on this exact topic was never confirmed
+   resolved, only that it's still correctly listed in dds_topics.yaml.
+3. First end-to-end test of the rewritten movement_sitl.py: confirm the
+   tick-based arm/offboard state machine still works (proven in the OLD
+   script; this is an unverified rewrite), then confirm pynput WASD/QE/ZX
+   control actually moves the drone in Gazebo. Watch for X11 focus quirks
+   with a global pynput listener alongside Gazebo/RViz windows.
+4. Once manual control is confirmed: the actual validation flight — fly
+   manually under fake-GPS/SLAM fusion only (native GPS off, per airframe
+   default) and visually compare PX4's fused position/track against
+   KISS-ICP's raw /kiss/odometry in RViz, watching for drift, jumps, or
+   divergence between the two. This is what actually closes out "SLAM -> PX4
+   odometry validated in flight" in the build order, not just cs_gnss_pos
+   being true.
+5. Minor open item: heading_good_for_control was False while at rest —
+   revisit if yaw behavior seems off during the manual flight test.
+6. After flight validation: resume build order — autonomous waypoint
+   following from SLAM pose is the next unchecked item.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 3 — 2026-06-08
+Topic: Fake GPS injection implemented — SLAM pose as SensorGps; EKF2 GPS fusion debugging
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Execute the Session-2 strategy pivot: convert KISS-ICP SLAM pose (ENU) into
+px4_msgs/SensorGps and publish to /fmu/in/sensor_gps so PX4's proven GPS fusion
+path accepts SLAM as the position reference (cs_gnss_pos=true), bypassing the EV
+path that never latched in SITL.
+New objective surfaced this session: GPS-AVAILABILITY too, not only GPS-denial.
+The same fake_gps node becomes the GPS-denied half of a future GPS↔SLAM handoff
+(a supervisor swaps native GPS ↔ fake_gps on the sensor_gps topic at a scripted
+Gazebo denial zone).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED
+
+1. XRCE-DDS transport — sensor_gps wired ROS→PX4
+   - /fmu/in/sensor_gps was NOT in dds_topics.yaml (only vehicle_visual_odometry).
+   - Added under subscriptions: in
+     /opt/PX4-Autopilot/src/modules/uxrce_dds_client/dds_topics.yaml
+         - topic: /fmu/in/sensor_gps
+           type: px4_msgs::msg::SensorGps
+   - dds_topics.yaml is COMPILED into the binary → requires `make px4_sitl_default`.
+   - Verified: ros2 topic info /fmu/in/sensor_gps shows PX4 as subscriber (count 1).
+
+2. Airframe params — flip EKF2 onto GPS, kill BOTH sim GPS sources
+   File (build-output, read directly at launch — no rebuild needed):
+   /opt/PX4-Autopilot/build/px4_sitl_default/etc/init.d-posix/airframes/4014_gz_x500_mono_cam_down
+         param set SENS_EN_GPSSIM 0
+         param set EKF2_GPS_CTRL 7
+         param set EKF2_EV_CTRL 0
+         param set EKF2_HGT_REF 1
+         param set SIM_GZ_EN_GPS 0
+   - CRITICAL LESSON: PX4 init scripts use PX4's own minimal parser, NOT bash.
+     Trailing `# comments` are NOT stripped — they break the line (an apostrophe in
+     a comment also opens an unterminated quote). Comments only on their OWN line.
+     First attempt had trailing comments on all 5 lines → none applied → masqueraded
+     as the old Session-2 param set. (Same class as the set-default vs set surprise.)
+   - TWO independent simulated GPS sources — disabling one only halved the rate:
+         SENS_EN_GPSSIM → sensor_gps_sim module
+         SIM_GZ_EN_GPS  → Gazebo navsat sensor via gz_bridge (x500 SDF has
+                          navsat_sensor at model.sdf:310). SIM_GZ_EN_GPS=0 is what
+                          finally silenced /fmu/out/vehicle_gps_position.
+   - Build-output airframe edits SURVIVE incremental builds (copy step skipped when
+     ROMFS source unchanged) but are WIPED by clean builds. Saved the 5 lines
+     externally. TODO move them into ROMFS SOURCE airframe for true durability:
+     /opt/PX4-Autopilot/ROMFS/px4fmu_common/init.d-posix/airframes/4014_gz_x500_mono_cam_down
+
+3. fake_gps_bridge.py  (new, sar_bringup/scripts/)
+   - Twin of slam_bridges.py: subscribes /kiss/odometry, 10Hz republish timer,
+     wall-clock timestamps int(time.time()*1e6).
+   - Conversion KISS-ICP ENU (x=E, y=N, z=U) → geodetic about a reference origin:
+         LAT0=47.397742  LON0=8.545594  ALT0=488.0  R_EARTH=6378137.0
+         lat = LAT0 + degrees(north / R)
+         lon = LON0 + degrees(east  / (R*cos(LAT0)))
+         alt = ALT0 + up
+   - SensorGps quality fields to clear EKF2 gates: fix_type=3, satellites_used=12,
+     eph=0.3, epv=0.5, hdop=0.8, vdop=1.0, s_variance_m_s=0.2, vel_ned_valid=False,
+     heading=NaN, device_id=1. (Simpler than EV — no quaternion, GPS is position-only.)
+   - forest_sim.launch.py: swapped slam_bridges → fake_gps_bridge at t=180.
+     slam_bridges.py left untouched (reserved for hardware EV path). No CMakeLists
+     change needed — scripts/ dir is installed wholesale to share/.
+
+4. Observability added (Session-2 wished for this)
+   - estimator_gps_status added to dds_topics.yaml publications (per-check GPS verdict).
+   - pxh console access via mavlink_shell (no interactive NSH in the ros2 launch):
+         python3 /opt/PX4-Autopilot/Tools/mavlink_shell.py 0.0.0.0:14540
+     (14540 = onboard MAVLink link; 14550 GCS link is taken by gcs_heartbeat.)
+   - NOTE: this build has NO `dmesg`. EKF/ECL warnings print to the px4 console
+     (the ros2 launch terminal, output='screen'). Use `uorb top` and `listener`.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+EKF2_GPS_CTRL CORRUPTION  (fixed live; root cause unconfirmed)
+   - param show EKF2_GPS_CTRL read 1088421888 = 0x40E00000 = IEEE-754 float 7.0
+     stored in an INT32 param. Low 3 bits = 0 → all GPS axes disabled → no fusion.
+   - Cause: MAVLink float/int param confusion (MAVLink ships every param as a float
+     union; a tool — e.g. older QGC — writing the int param as float 7.0 stores the
+     bit pattern). Value was SAVED ("+"); airframe `param set 7` did not override it.
+   - Fixed live: pxh `param set EKF2_GPS_CTRL 7` → reads 7 (pxh parses int correctly).
+   - OPEN: why does the saved corrupt value reappear on a fresh boot if
+     clean_px4_params deletes the BSON? Suspects: a QGC connection re-writing it, or
+     the BSON not actually being cleared.
+
+EKF2_GPS_CTRL is a BITMASK (not enum/bool):
+   bit0(1)=lat/lon  bit1(2)=alt  bit2(4)=3D velocity  bit3(8)=dual-antenna GPS yaw
+   7 = pos+vel (default) | 3 = pos only (matches our pose-only GPS) | 15 = +GPS yaw
+   (contrast: EKF2_HGT_REF is an ENUM 0=Baro/1=GPS/2=Range/3=Vision;
+    EKF2_EV_CTRL is also a bitmask.)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CURRENT BLOCKER — GPS reaches EKF2's doorstep but is never fused
+
+   Confirmed healthy (via pxh listener / uorb top / estimator_status):
+     - sensor_gps inst0: 14Hz, perfect payload (fix_type 3, eph 0.3, sats 12)
+     - vehicle_gps_position inst0: 14Hz, 12 subscribers (EKF2 is one)
+     - EKF2_GPS_CTRL=3/7 correct, time_slip=4ms (clocks synced),
+       gps_check_fail_flags=0, filter_fault_flags=0, health_flags=0, yaw_align=1
+   Broken:
+     - estimator_gps_status: 0Hz (EKF2 never collects GPS into its delayed buffer)
+     - control_mode_flags bit2 (GPS) = 0; pos_test_ratio=nan → ZERO position fusion
+     - ekf2 status: local position 0, global position 0
+
+   DIAGNOSIS (leading): injected GPS samples arrive "too young" to ever fuse.
+     - XRCE transport latency ~110ms (vehicle_gps_position timestamp vs timestamp_sample).
+     - EKF2 fuses at a ~152ms DELAYED horizon (estimator_status timestamp gap).
+     - setGpsData() pushes to _gps_buffer, but get_gps_sample_delayed() pops only
+       samples OLDER than the horizon. A ~110ms-old GPS is NEWER than the 152ms
+       horizon → never pops → PublishGpsStatus early-returns (sample time stays 0).
+     - Native IMU/baro have ~0ms transport latency so they age through normally —
+       that is why baro fuses and injected GPS does not. Same root family as the
+       Session-2 EV failure (XRCE-injected aiding not entering the EKF buffer in SITL).
+   Code refs (this build):
+     - EKF2.cpp:1376  PublishGpsStatus — early-return on get_gps_sample_delayed().time_us
+     - EKF2.cpp:2608  UpdateGpsSample / _vehicle_gps_position_sub (ORB_ID inst 0)
+     - EKF2.cpp:865   PublishGpsStatus called every cycle (unconditional)
+     - estimator_interface.cpp:165  setGpsData (push + "GPS data too fast" drop)
+     - estimator_interface.cpp:117  _min_obs_interval_us = (imu - delayed)/(buf_len-1)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS  (start here next session)
+
+1. BISECT — does EKF2 fuse a ZERO-LATENCY GPS? (in pxh)
+       param show EKF2_MULTI_IMU        # first rule out multi-EKF (expect single ekf2:0)
+       param set SIM_GZ_EN_GPS 1         # re-enable native gz GPS (~0ms latency)
+       ekf2 stop ; ekf2 start
+       (wait ~60s — do NOT keep bouncing ekf2; each restart resets tilt+yaw align,
+        ~30-60s of "heading estimate invalid")
+       ekf2 status                       # global position -> 1 ?
+       listener estimator_gps_status 3
+   → Native GPS FUSES  = injection latency is the sole problem; EKF/GPS path is fine.
+   → Native GPS ALSO FAILS = EKF config issue (multi-EKF / GPS_CTRL corruption) — dig there.
+
+2. IF latency confirmed (cheap, node/param only):
+     - Raise EKF2_GPS_DELAY to match real transport latency (~110-150ms+) so the
+       fusion horizon sits BEHIND the injected samples, and/or back-date
+       timestamp_sample in fake_gps_bridge.py.
+     - Re-test cs_gnss_pos / global position.
+
+3. Make the 5 param-set lines durable: move into the ROMFS SOURCE airframe + one rebuild.
+
+4. Resolve the EKF2_GPS_CTRL corruption recurrence (QGC float write? BSON not cleaned?).
+
+5. After cs_gnss_pos=true: confirm vehicle_local_position tracks SLAM pose.
+   (vehicle_local_position echo returned "no publisher" over ROS — possible XRCE
+   registration quirk despite being in dds_topics; revisit.)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HARDWARE / SIM DIRECTION (discussed)
+   - HITL with STM32 + GY-91 (MPU9250 + BMP280) = proof-of-concept core flight only
+     (accel/gyro/mag). GY-91 has NO GNSS — real GPS-availability would need a separate
+     GNSS receiver. Everything else stays full-sim.
+   - "GPS available too": EKF2 is natively a multi-sensor fuser — enable GPS + EV
+     concurrently and it falls back automatically. On hardware = real GPS + real EV;
+     in SITL the handoff is staged with fake_gps because EV won't latch.
+   - Isaac Sim (Pegasus Simulator) candidate for later phases when lab access arrives
+     (~Sept 2026): GPU-raytraced LiDAR removes the KISS-ICP rate ceiling that fed the
+     EV troubles, and scales to multi-drone. NOT now — finish Gazebo validation first.
+   - slam_bridges.py (EV path) reserved for real hardware where EV latches (proven in
+     the HITL session per FlightControlLore: cs_ev_pos true; blocker was arming).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 2 — 2026-06-02
+Topic: EKF2 EV fusion debugging, SITL constraints, fake GPS injection strategy
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Get cs_ev_pos=true in /fmu/out/estimator_status_flags so SLAM odometry
+(KISS-ICP → slam_bridges.py → /fmu/in/vehicle_visual_odometry) is accepted
+by PX4 EKF2 as the primary position reference.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FIXES APPLIED THIS SESSION
+
+Two PX4 directories
+- /opt/PX4-Autopilot/build/px4_sitl_default/  ← SITL binary that actually runs
+- /home/inigo/ros2_ws/PX4-Autopilot/           ← HITL source for Nucleo board
+- ROMFS edits have NO effect on SITL without a full rebuild
+  → correct file: /opt/PX4-Autopilot/build/px4_sitl_default/etc/init.d-posix/
+                   airframes/4014_gz_x500_mono_cam_down
+  → changed `param set-default` to `param set` (set-default doesn't override BSON)
+
+BSON parameter poisoning
+- PX4 stores all runtime params in parameters.bson at startup
+- Old bad values persisted across restarts and overrode airframe `param set`
+- Fix: added clean_px4_params ExecuteProcess in launch file to delete both
+  .bson files before every launch:
+    rm -f .../rootfs/parameters.bson .../rootfs/parameters_backup.bson
+
+Launch ordering
+- micro_xrce_agent and gcs_heartbeat were starting before PX4 → params sent
+  to nothing. Fixed timing: PX4 @ 60s, XRCE @ 100s, gcs_heartbeat @ 140s,
+  KISS-ICP @ 160s, slam_bridges @ 180s
+
+ROS2 sim time vs wall clock
+- self.get_clock().now() returns Gazebo sim time (~530s) because /clock bridge
+  is active globally. PX4's HRT is Unix wall clock (~1.78e15 µs). These are
+  completely incompatible — PX4 rejects any timestamp it can't fit in its buffer.
+- Fix: slam_bridges.py uses import time; int(time.time() * 1e6) directly
+
+VELOCITY_FRAME_UNKNOWN causes early return
+- ev_control.cpp has a switch on velocity_frame with `default: return`
+  → VELOCITY_FRAME_UNKNOWN (0) exits the ENTIRE controlExternalVisionFusion
+    function before controlEvPosFusion is ever called
+- Fix: odom.velocity_frame = VehicleOdometry.VELOCITY_FRAME_NED
+
+EV_MAX_INTERVAL violation
+- KISS-ICP at ~3.5Hz → 286ms between samples > 200ms EV_MAX_INTERVAL
+  → starting_conditions_passing always false
+- Fix: added 10Hz timer in slam_bridges.py to republish last known pose with
+  fresh timestamps
+
+All confirmed in BSON / source after fixes:
+  EKF2_EV_CTRL=3, EKF2_GPS_CTRL=0, EKF2_HGT_REF=3,
+  EKF2_SENS_EN default=8191 (bit 3 set → ev.enabled=true),
+  timestamps = wall clock, VELOCITY_FRAME_NED, 10Hz republish
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+OUTCOME
+
+cs_ev_pos remained false despite all fixes. Tested:
+- slam_bridges.py with all fixes applied
+- Synthetic clean 20Hz VehicleOdometry publisher (bypassing KISS-ICP entirely)
+- MAVLink VISION_POSITION_ESTIMATE path (separate protocol, same result)
+- Attempted mavlink_shell.py (listener vehicle_visual_odometry inside PX4 NSH)
+  → failed: port 18570 already bound by PX4. Port 14580 identified as
+  alternative for next attempt.
+
+What IS working:
+  cs_tilt_align=true, cs_yaw_align=true, cs_baro_hgt=true (EKF2 is running)
+  cs_gnss_pos=false (GPS correctly disabled)
+  cs_inertial_dead_reckoning=true (EKF2 has no external position reference)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DIAGNOSIS
+
+The SITL EV fusion failures are likely simulation-specific:
+1. Gazebo lockstep can decouple timestamps from real time under load
+2. UDP XRCE-DDS transport is lossy/unordered vs UART on hardware
+3. /clock bridge globally poisons rclpy time (worked around, but may have
+   deeper effects inside the DDS layer)
+4. No access to ekf2_timestamps topic from ROS2 side (not bridged by
+   micro-XRCE) → can't confirm whether buffer is receiving samples at all
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STRATEGY PIVOT: FAKE GPS INJECTION
+
+Approach: convert SLAM NED position to sensor_gps format and publish to
+/fmu/in/sensor_gps, using PX4's proven GPS fusion path instead of EV.
+
+Why this is thesis-valid:
+- The navigation is still GPS-denied (no real GNSS hardware in the loop)
+- PX4 receives pose from SLAM just as it would from real GPS
+- The thesis goal is GPS-denied *navigation*, not specifically EV fusion
+- cs_gnss_pos was already working → this path is proven in SITL
+
+Why EV fusion will likely work on real hardware (once GY-91 arrives):
+- Real IMU/baro (MPU9250 + BMP280) eliminate SITL sensor simulation issues
+- UART XRCE-DDS is deterministic, no UDP port binding conflicts
+- No Gazebo sim time / wall clock conflict
+- Nucleo H753ZI rc.board_defaults already sets EKF2_EV_CTRL=15,
+  EKF2_GPS_CTRL=0, EKF2_HGT_REF=3 (no airframe hack needed)
+- KISS-ICP rate on real LiDAR won't be throttled by Gazebo overhead
+Plan: implement fake GPS node for SITL validation now, swap for slam_bridges.py
+(EV path) once hardware is ready.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BUILD ORDER UPDATE
+
+  ✅ Detection (YOLO, local model, annotated output)
+  ✅ Basic flight (offboard, rangefinder hover, GCS heartbeat, battery failsafe)
+  ✅ LiDAR (360°, bottom-mounted, 720×32, 5Hz)
+  ✅ SLAM pipeline (KISS-ICP running, slam_bridges.py written, EV path debugged)
+  ⬜ SLAM → PX4 odometry validated in flight (via fake GPS injection for SITL)
+  ⬜ Autonomous waypoint following from SLAM pose
+  ⬜ Coverage path generation (lawnmower within polygon)
+  ⬜ GCS / mission UI
+  ⬜ Second drone + coordination layer
+
+Deferred (hardware):
+  ⬜ EV fusion validation on Nucleo H753ZI + GY-91 (MPU9250 + BMP280 on I2C)
+  ⬜ Pi 5 HITL validation
+  ⬜ STM32 HITL Gazebo data passthrough fix
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 1 — 2026-05-19
+Topic: Single drone SITL stack — flight, LiDAR, SLAM pipeline foundation
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FIXES AND SCRIPTS
+
+gcs_heartbeat.py
+- Fixed NameError crash: `mavlink` was never imported, replaced with `conn.mav`
+- Correct pymavlink call: `conn.mav.heartbeat_send(...)` not `mav.send(mav.mav.heartbeat_encode(...))`
+- Added `param_set_send` for `COM_LOW_BAT_ACT = 0` to disable battery RTL failsafe in SITL
+- Timing issue: param set must fire AFTER PX4 starts (60s delay in launch file)
+  → solution: `time.sleep(65)` before param set, then enter heartbeat loop
+- Type checker fix: `mav: Any = getattr(conn, 'mav')` suppresses red underlines
+
+movement_sitl.py (new)
+- Separate from movement.py — SITL-specific, rangefinder-based altitude hold
+- Separated offboard mode switch and arm into distinct phases to fix drone
+  arming in stabilized mode instead of offboard (root cause of not climbing)
+- Phase sequence: PREFLIGHT → OFFBOARD SWITCH → ARM → CLIMB → HOVER
+- Hover triggered by /x500/altitude (LaserScan, rangefinder) not tick count
+  → tick-based hover was wrong because Gazebo lockstep ≠ real time
+- QoS: BEST_EFFORT + VOLATILE throughout (correct for SITL PX4 topics)
+- Registered as entry point in sar_perception/setup.py
+
+slam_bridges.py (new, in sar_bringup/scripts/)
+- Subscribes to /kiss/odometry (nav_msgs/Odometry from KISS-ICP)
+- Converts ENU → NED frame:
+    NED_x = ENU_y, NED_y = ENU_x, NED_z = -ENU_z
+- Quaternion rotation via quat_multiply(ENU_TO_NED, q_enu)
+  ENU_TO_NED = (0.0, 1/√2, 1/√2, 0.0) — 180° around (1,1,0)/√2 axis
+- Publishes px4_msgs/VehicleOdometry to /fmu/in/vehicle_visual_odometry
+- Velocity set to NaN (KISS-ICP is pose-only, no velocity output)
+- Position/orientation variance: 0.1 (KISS-ICP default covariance)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+LIDAR CONFIGURATION (x500_base/model.sdf)
+
+- Changed from forward-facing 160° sensor (pitch 0.4 rad) to 360° bottom-mounted
+- Mounting: BELOW the drone (negative z) — Mid-360 style, drone body above = natural blind spot
+- Final parameters: 720×32, 5Hz update rate, min_range 0.25m, max_range 40m
+- Vertical: -60° to +30° (downward hemisphere coverage, Mid-360 bubble pattern)
+- 2048×128 tested but too heavy for KISS-ICP pipeline (~2Hz odometry output)
+- 720×32 gives ~23k points/scan, manageable at 5Hz
+- Static TF in forest_sim.launch.py must match SDF pose — mismatch causes
+  point cloud to appear angled in RViz regardless of SDF values
+- Key lesson: single-scan visual density in RViz is misleading for SLAM quality.
+  What matters is update rate. Accumulated map (decay time > 0 in RViz) is the
+  correct way to evaluate SLAM performance visually.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SLAM — KISS-ICP
+
+- FAST-LIO2 rejected: documented for Ubuntu 18-20, ROS2 branch has Jazzy API issues
+- Point-LIO rejected: same era documentation
+- KISS-ICP chosen: actively maintained, explicit Jazzy support, simple setup
+- Installed via ROS2 clone into workspace src/, built with colcon
+- Topic name: subscribes to /pointcloud_topic (not /pointcloud)
+  → correct remap: -r pointcloud_topic:=/x500/lidar/points
+- Odometry published on /kiss/odometry (not /kiss_icp/odometry)
+- Deskew disabled automatically: Gazebo PointCloud2 lacks per-point timestamps
+- Rate tuning:
+    2048×128 → ~4Hz (too slow, map growth causes progressive slowdown)
+    1800×64  → ~5Hz (better but still degrades in flight)
+    720×32 + voxel_size 2.0 + max_points_per_voxel 5 → ~2.8Hz stable, no drift
+- Rate limitation is Gazebo simulation overhead, not KISS-ICP processing cost.
+  On real hardware (physical LiDAR, no Gazebo) performance will differ.
+- Run command:
+    ros2 run kiss_icp kiss_icp_node --ros-args \
+      -r pointcloud_topic:=/x500/lidar/points \
+      -p voxel_size:=2.0 \
+      -p max_points_per_voxel:=5
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ARCHITECTURE DECISIONS
+
+Hardware stack confirmed:
+- MCU: STM32H753ZI (HITL validation ongoing, Gazebo data passthrough still buggy)
+- NPU: iMX8M-Plus (Cortex-A53 @ 1.8GHz + 2.3 TOPS NPU)
+  → NPU reserved for YOLO detection, SLAM runs on A53 CPU cores
+- Pi 5 available for HITL validation once free from exam use
+
+SLAM choice rationale:
+- GPS-denial is the thesis goal → no GNSS/INS
+- Detection camera dedicated to YOLO → no VIO
+- LiDAR-only (LIO): KISS-ICP on existing /x500/lidar/points
+- No second camera needed
+
+Single drone build order (in progress):
+  ✅ Detection (YOLO, local model, annotated output)
+  ✅ Basic flight (offboard, rangefinder hover, GCS heartbeat, battery failsafe)
+  ✅ LiDAR (360°, bottom-mounted, 720×32, 5Hz)
+  ✅ SLAM pipeline (KISS-ICP running, slam_bridges.py written)
+  ⬜ SLAM → PX4 odometry validated in flight
+  ⬜ Autonomous waypoint following from SLAM pose
+  ⬜ Coverage path generation (lawnmower within polygon)
+  ⬜ GCS / mission UI
+  ⬜ Second drone + coordination layer
+
+Deferred:
+- Pi 5 HITL validation (waiting for Pi to be free)
+- STM32 HITL Gazebo data passthrough fix
+- RF simulation node
+- GCS web UI
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+THESIS CONCEPT DISCUSSIONS (from this session)
+
+Inigo:
+I reckon mathematics would play here. I was thinking, what if we visualize the drones as a submatrix withing a matrix? The sector can be divided into equally length cells,     
+  basically a matrix array, since 1km square is precise, with very little issues in the sense that a few meters less or more barely changes the greater picture; then the         
+  submatrix which would be a small square at point 0.0 where all drones take off at equal or close to equal lengths, perhaps before the mission begins, they can hover not too    
+  far from the ground, and align mathematically precisely and define that positon as point 0.0 for their individual base-links. Then each one takes a pre assigned grid. If it is 
+   2 drones, then each does a half of the 1km squared area. for position communication they could also use rapid RF signals to inform their position in respect to their point    
+  0.0 to the other drones. That same RF signal can be used to send a detection alarm to the GPS denied GCS with the exact position (odometry I assume) of the detection in        
+  respect to point 0.0; overall, it has to work like a human, we natively suck at navigating without GPS and work with movement memory and visual reference 
+  
+
+Claude CLI:
+  The matrix framework is mathematically sound and actually maps cleanly to several established formalisms. Let me build on it properly.
+
+  The grid as a coverage state machine
+
+  The 1km² becomes an N×N matrix where cell size is derived from the camera's detection footprint at your target altitude — not arbitrary. Flying at 10m with a ~60° FOV gives
+  roughly an 11m ground footprint, so 10m cells gives a 100×100 matrix with natural coverage guarantee: if every cell is visited, detection coverage is complete by construction.
+  Each cell has a state: {unvisited, in_progress, visited, detection}.
+
+  For k drones, the matrix is partitioned into k equal submatrices assigned at mission upload. Boundary columns get deliberate 1-cell overlap between sectors so no strip falls
+  through the gap due to lawnmower spacing.
+
+  The 0,0 alignment — this is the thesis-worthy part
+
+  Your instinct is right. The procedure would be:
+
+  1. All drones power on at the base station, run their SLAM systems cold
+  2. They lift to a low fixed hover (say 1.5m) in a known geometric formation — a line with equal spacing, or a tight cluster
+  3. Via RF ranging (time-of-flight or UWB), they measure their pairwise distances and compute a centroid
+  4. That centroid is declared (0, 0, 1.5) — every drone re-expresses its current SLAM pose relative to this agreed point
+  5. All base_links are now in the same world frame. They descend, the mission begins
+
+  This is essentially a distributed frame alignment protocol and is a publishable contribution on its own. The mathematical formulation is a least-squares problem: given N
+  pairwise range measurements, find the configuration that minimises residuals, then transform all odometry frames to the agreed centroid.
+
+  The RF broadcast as a distributed state estimator
+
+  This is where the dead reckoning analogy becomes formal. Each drone broadcasts at some interval:
+
+  { drone_id, timestamp, x, y, z, covariance_estimate }
+
+  Covariance estimate is key — FAST-LIO2 gives you this from the iEKF. A drone that has travelled further from 0,0 has accumulated more drift and higher covariance. When drone B
+  receives drone A's broadcast, B can do a weighted correction: if B's own estimate of where A should be (from the shared grid state) disagrees with A's self-report, and B has
+  lower covariance, B's estimate carries more weight. This is a distributed information filter — each drone maintains a sparse belief over the positions of all drones, updated by
+   RF messages. That formalisation alone is a strong thesis chapter.
+
+  The human navigation parallel is precise
+
+  What you're describing maps exactly to how humans navigate without GPS:
+
+  ┌────────────────────────────────┬───────────────────────────────────────┐
+  │             Human              │             Drone system              │
+  ├────────────────────────────────┼───────────────────────────────────────┤
+  │ Proprioception / step counting │ IMU dead reckoning                    │
+  ├────────────────────────────────┼───────────────────────────────────────┤
+  │ Recognising landmarks          │ LiDAR SLAM feature matching           │
+  ├────────────────────────────────┼───────────────────────────────────────┤
+  │ "I'm 200m north of the church" │ RF position broadcast relative to 0,0 │
+  ├────────────────────────────────┼───────────────────────────────────────┤
+  │ Mental grid map of the area    │ The N×N matrix                        │
+  ├────────────────────────────────┼───────────────────────────────────────┤
+  │ Shouting to teammates          │ Detection alarm with cell index       │
+  └────────────────────────────────┴───────────────────────────────────────┘
+
+  The key insight you've identified that most GPS-denied SLAM papers miss: the shared mental map is the coordination primitive, not the raw odometry. Drones don't need to know
+  each other's exact pose — they need to know which cells are done and which have detections. The cell index is coarser than raw odometry but sufficient for coordination, and
+  transmitting a cell index over a bandwidth-constrained RF link is trivial compared to transmitting a full pose covariance matrix.
+
+  What to pin down next
+
+  - Cell resolution vs. altitude trade-off: fixing this determines the matrix dimensions and the lawnmower spacing, which determines battery requirements per sector
+  - RF broadcast rate vs. bandwidth budget: how often can you broadcast position under your simulated RF model before saturating the link — this is a concrete experiment the
+  thesis needs
+  - Failure redistribution: when a drone fails, its uncovered submatrix cells get appended to the nearest operational drone's queue — clean with the matrix model, worth
+  formalising
+
+  This is a strong thesis architecture. The mathematical novelty is in the alignment protocol and the distributed information filter. The engineering novelty is the complete
+  GPS-denied stack on constrained hardware. Both together is more than enough.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SESSION 9 — 2026-08-05
+Topic: Depth Camera Rendering Failures, Docker EGL Isolation, and GPU Hardware Acceleration
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GOAL
+Diagnose and resolve the total failure of the `depth_camera` (StereoOV7251) in Gazebo Harmonic, which was producing zero publishers and failing to instantiate.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WORK COMPLETED / DECISIONS MADE
+
+1. Diagnosed SDF & Ogre2 Render Collisions:
+   - Identified that placing multiple optical sensors (`camera` and `depth_camera`) at the exact same physical `<pose>` on the same `<gz_frame_id>` causes Ogre2 Z-fighting and initialization aborts. Fixed by shifting the depth baseline 2cm on the Y-axis.
+   - Fixed SDF syntax error where `<always_on>1</always_on>` was used instead of `true`.
+   - Identified that Gazebo Harmonic's Ogre2 engine strictly requires hardware-accelerated float textures for `R_FLOAT32` depth mapping. Reverted the format to `<format>L16</format>` to ensure compatibility and re-mapped it natively through `parameter_bridge` (bypassing `image_bridge`).
+
+2. Hardware vs. Docker EGL Virtualization Barrier:
+   - Despite SDF fixes, the depth camera still yielded `No publishers on topic`. 
+   - Probed the host environment via `vulkaninfo` and `nvidia-smi` (0% utilization) and `gz sim -v 4` which revealed: `libEGL warning: egl: failed to create dri2 screen`.
+   - Root Cause: The Docker container was running without proper EGL volume mounts or Wayland/X11 socket bindings to the NVIDIA proprietary driver. As a result, Gazebo fell back to software rendering (Mesa llvmpipe).
+   - Software rendering can process simple 8-bit RGB cameras (which is why the drone's IMX214 worked), but it fundamentally cannot allocate complex 16-bit or 32-bit depth buffers, causing the `gz-sim-sensors-system` to quietly abort the sensor thread entirely.
+
+3. The Fix (Docker Configuration):
+   - Injected critical NVIDIA environment variables directly into `docker-compose.yml`:
+     - `__GLX_VENDOR_LIBRARY_NAME=nvidia` (Forces EGL to bind to the hardware driver)
+     - `__NV_PRIME_RENDER_OFFLOAD=1` (Forces Optimus laptops to prioritize the RTX 3060)
+     - `XDG_RUNTIME_DIR=/tmp/runtime-root` (Resolves Vulkan pathing errors)
+   - These variables ensure Gazebo escapes the software rasterizer and gains full hardware OpenGL/Vulkan acceleration required for `depth_camera` texture allocations.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS
+1. Rebuild the Docker container (`docker compose down && docker compose up -d`) to apply the EGL driver variables.
+2. Launch the simulation and run `ros2 run sar_bringup plot_depth.py` to confirm the depth matrices are successfully rendering on the RTX 3060 and bridging to ROS2.
+3. If Docker restrictions physically prevent hardware EGL, pivot the SAR architecture to rely purely on the CPU-based 2D LiDAR (`gpu_lidar` or raycasting) for obstacle avoidance, abandoning 2D visual depth heatmaps.
