@@ -64,3 +64,39 @@ webpage/
 
 # YOLO model weights
 *.pt
+
+# Python cache
+__pycache__/
+
+# Rosbags, logs, telemetry & plots
+*.mcap
+*.db3
+*.bag
+*.tlog*
+*.log
+*.deb
+mapping_flight/
+sar_core_degen_test/
+drift_analysis.png
+
+# Local IDE, training weights, comparison repo & personal/interview notes
+.vscode/
+.claude/
+kiss-icp/
+run_300_H100_Clean/
+TIER_IV_Interview_Prep_sar_core.*
+Thesis_Concept_Chat.txt
+Thesis_PointLIO_SuperPoint_LightGLue.md
+FlightControlLore.txt
+Info_sar_core.txt
+MITOSFarmStatus.md
+Math_Topics_And_Materials.txt
+conversations.txt
+future_lookups.txt
+
+# Heavy Gazebo binary packs (2.1 GB total; exceed/near GitHub 100 MB limit)
+sar_simulation/models/container_pack/
+sar_simulation/textures/gravel_concrete_8k/
+sar_simulation/models/trawler/
+sar_simulation/models/TerrainHeightmap/
+sar_simulation/models/fishing_boat/
