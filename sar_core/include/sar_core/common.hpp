@@ -71,6 +71,7 @@ namespace sar_core{
 
 
     struct State{
+        EIGEN_MAKE_ALIGNED_OPERATOR_NEW
         Eigen::Matrix3d rot{Eigen::Matrix3d::Identity()};
         Eigen::Vector3d pos{Eigen::Vector3d::Zero()};
         Eigen::Vector3d vel{Eigen::Vector3d::Zero()};

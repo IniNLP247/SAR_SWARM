@@ -29,6 +29,7 @@ setup(
         'console_scripts': [
             'laser_scan_to_pointcloud2 = sar_perception.laser_scan_to_pointcloud2:main',
             'movement = sar_perception.movement:main',
+            'movement_sitl = sar_perception.movement_sitl:main',
         ],
     },
 )

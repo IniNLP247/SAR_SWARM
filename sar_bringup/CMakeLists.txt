@@ -12,7 +12,16 @@ find_package(ament_cmake REQUIRED)
 install(DIRECTORY
   launch
   scripts
+  rviz
+  urdf
   DESTINATION share/${PROJECT_NAME}
+)
+
+# Install Python scripts as ROS2 executables
+install(PROGRAMS
+  scripts/hitl_bridges.py
+  scripts/gcs_heartbeat.py
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)

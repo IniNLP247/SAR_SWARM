@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<robot name="x500">
+  <link name="x500/base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <!-- The package:// uri allows RViz to resolve the path inside the ament share directory -->
+        <mesh filename="package://sar_simulation/models/x500_base/meshes/NXP-HGD-CF.dae" scale="1 1 1"/>
+      </geometry>
+    </visual>
+  </link>
+</robot>

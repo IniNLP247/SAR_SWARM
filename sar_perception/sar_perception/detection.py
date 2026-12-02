@@ -28,7 +28,7 @@ class PersonDetection(Node):
         self._last_infer_ms = 0.0
 
         # Load Local Model
-        model_path = '/home/inigo/ros2_ws/best.pt'
+        model_path = '/home/inigo/ros2_ws/run_300_H100_Clean/weights/best.pt'
         self.get_logger().info(f'Loading local model from {model_path}...')
         self.model = YOLO(model_path)
 
@@ -50,7 +50,7 @@ class PersonDetection(Node):
         # stream=True is more memory efficient for video
         results = self.model.predict(
             source=frame_bgr, 
-            conf=0.20, 
+            conf=0.80, 
             imgsz=1024, 
             device=0, # Use RTX 3060
             verbose=False

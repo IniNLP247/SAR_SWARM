@@ -10,8 +10,10 @@ ENV ROS_DISTRO=jazzy
 # 2. Nvidia GPU Support
 # ==========================================
 ENV NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
-ENV NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:+$NVIDIA_DRIVER_CAPABILITIES,}graphics
+ENV NVIDIA_DRIVER_CAPABILITIES=all
 ENV QT_X11_NO_MITSHM=1
+ENV PATH=/usr/local/cuda/bin:${PATH}
+ENV LD_LIBRARY_PATH=/usr/local/cuda/lib64:${LD_LIBRARY_PATH}
 
 #(2.1) --- Install Micro XRCE-DDS Agent ---
 RUN git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/Micro-XRCE-DDS-Agent && \
@@ -26,9 +28,22 @@ RUN git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/Micro-XR
 # 2.2 enabling universe repositories
 #=====================================================================================================
 
-RUN apt-get update && apt-get install -y software-properties-common && \
+RUN apt-get update && apt-get install -y software-properties-common wget && \
     add-apt-repository universe && \
     rm -rf /var/lib/apt/lists/*
+
+# ==========================================
+# 2.3 CUDA Toolkit & TensorRT (Orin/RTX targets)
+# ==========================================
+RUN wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb && \
+    dpkg -i cuda-keyring_1.1-1_all.deb && \
+    rm cuda-keyring_1.1-1_all.deb && \
+    apt-get update && apt-get install -y --no-install-recommends \
+    cuda-toolkit-12-6 \
+    libnvinfer-dev \
+    libnvonnxparsers-dev \
+    libnvinfer-plugin-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 # ==========================================
 # 3. Install System Dependencies
@@ -116,6 +131,8 @@ RUN mkdir -p /home/inigo/ros2_ws/src
 RUN echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc && \
     echo "source /opt/ros2_ws/install/setup.bash" >> ~/.bashrc && \
     echo "source /home/inigo/ros2_ws/install/setup.bash" >> ~/.bashrc && \
+    echo "export PATH=/usr/local/cuda/bin:\$PATH" >> ~/.bashrc && \
+    echo "export LD_LIBRARY_PATH=/usr/local/cuda/lib64:\$LD_LIBRARY_PATH" >> ~/.bashrc && \
     echo "export GZ_SIM_RESOURCE_PATH=/home/inigo/ros2_ws/sar_simulation/models:\$GZ_SIM_RESOURCE_PATH" >> ~/.bashrc
 
 

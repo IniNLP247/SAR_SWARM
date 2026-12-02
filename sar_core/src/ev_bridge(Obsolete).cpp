@@ -100,3 +100,11 @@ int main(int argc, char **argv) {
     return 0;
 }
 
+// RESULTS
+'''
+1. Serialization & Inter-Process Latency: KISS-ICP computed poses externally, serialized nav_msgs::msg::Odometry over ROS 2 middleware, which ev_bridge deserialized, converted, and re-
+  serialized as px4_msgs::msg::VehicleOdometry at a 10Hz timer tick. That added 15–30ms of pure latency.
+  2. Loosely-Coupled Degeneracy: When LiDAR entered the open field, KISS-ICP had zero awareness of IMU kinematics, so its Hessian collapsed and it published erratic jumps.
+  3. Noisy Velocity Rejection: Because ICP velocity was derived from discrete finite differences at 10Hz, it was too noisy for PX4, forcing us to overwrite velocity with NAN so PX4 had to
+  reconstruct velocity blindly.
+'''

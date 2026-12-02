@@ -99,7 +99,7 @@ class KD_TREE{
         void Update(KD_TREE_NODE *root);
         void Push_Down(KD_TREE_NODE *root);
         void Search(KD_TREE_NODE *root, int k_nearest, const PointType &point,
-                    std::priority_queue<PointType_with_dist> &q, double max_dist);
+                    std::vector<PointType_with_dist> &heap, float max_dist_sq);
         void Rebalance(KD_TREE_NODE **root);
         void Delete_by_range(KD_TREE_NODE **root, BoxPointType &box, bool allow_rebuild);
         void Add_by_point(KD_TREE_NODE **root, const PointType &point, bool allow_rebuild, int father_axis);

@@ -185,7 +185,7 @@ namespace sar_core{
     }
 
     // Helper: Minimum Euclidean distance from a query point to a 3D AABB bounding box
-    static inline float calc_box_dist(KD_TREE_NODE *node, const PointType &point){
+    static inline float calc_box_dist_sq(KD_TREE_NODE *node, const PointType &point){
         if (node == nullptr) return std::numeric_limits<float>::max();
         float dx = 0.0f, dy = 0.0f, dz = 0.0f;
 
@@ -198,84 +198,80 @@ namespace sar_core{
         if (point.z < node->node_range_z[0]) dz = node->node_range_z[0] - point.z;
         else if (point.z > node->node_range_z[1]) dz = point.z - node->node_range_z[1];
 
-        return std::sqrt(dx * dx + dy * dy + dz * dz);
+        return dx * dx + dy * dy + dz * dz;
     }
 
     void KD_TREE::Nearest_Search(const PointType &point, int k_nearest,
                                 PointVector &Nearest_Points,
                                 std::vector<float> &Point_Distance,
                                 double max_dist){
-        
         Nearest_Points.clear();
         Point_Distance.clear();
-        if (root_ == nullptr || valid_num_ == 0 || k_nearest <= 0) return;
+        if (root_ == nullptr || valid_num_ == 0 || k_nearest <= 0 || max_dist < 0.0) return;
 
-        std::priority_queue<PointType_with_dist> q;
-        Search(root_, k_nearest, point, q, max_dist);
+        constexpr double kMaxSafeDist = 1e18; // Guard against FLT_MAX overflow on squaring
+        const float max_dist_sq = (max_dist >= kMaxSafeDist) ? std::numeric_limits<float>::max() : static_cast<float>(max_dist * max_dist);
 
-        int num = static_cast<int>(q.size());
+        if (calc_box_dist_sq(root_, point) > max_dist_sq) return; // Early exit if root's AABB is too far
+
+        thread_local std::vector<PointType_with_dist> heap;
+        heap.clear();
+        if (static_cast<int>(heap.capacity()) < k_nearest) {
+            heap.reserve(static_cast<size_t>(k_nearest));
+        }
+        Search(root_, k_nearest, point, heap, max_dist_sq);
+
+        std::sort_heap(heap.begin(), heap.end());
+        const int num = static_cast<int>(heap.size());
         Nearest_Points.resize(num);
         Point_Distance.resize(num);
 
         // Max-heap stores largest distance at the top; pop backwards to sort nearest-first
-        for (int i = num - 1; i >= 0; --i){
-            Nearest_Points[i] = q.top().point;
-            Point_Distance[i] = q.top().dist;
-            q.pop();
+        for (int i = 0; i < num; ++i){
+            Nearest_Points[i] = heap[i].point;
+            Point_Distance[i] = std::sqrt(heap[i].dist);
         }
     }
 
     void KD_TREE::Search(KD_TREE_NODE *root, int k_nearest, const PointType &point,
-                        std::priority_queue<PointType_with_dist> &q, double max_dist){
-        
+                        std::vector<PointType_with_dist> &heap, float max_dist_sq){
         if (root == nullptr || root->tree_deleted) return;
-
         Push_Down(root);
 
-        // Evaluates this node's point if it is not marked as deleted
         if (!root->point_deleted){
-            float dist_x = point.x - root->point.x;
-            float dist_y = point.y - root->point.y;
-            float dist_z = point.z - root->point.z;
-            float dist = std::sqrt(dist_x * dist_x + dist_y * dist_y + dist_z * dist_z);
+            const float dx = point.x - root->point.x;
+            const float dy = point.y - root->point.y;
+            const float dz = point.z - root->point.z;
+            const float dist_sq = dx * dx + dy * dy + dz * dz;
 
-            if (dist <= max_dist) {
-                if (static_cast<int>(q.size()) < k_nearest) {
-                    q.push(PointType_with_dist(root->point, dist));
-                } else if (dist < q.top().dist) {
-                    q.pop();
-                    q.push(PointType_with_dist(root->point, dist));
+            if (dist_sq <= max_dist_sq){
+                if (static_cast<int>(heap.size()) < k_nearest){
+                    heap.emplace_back(root->point, dist_sq);
+                    std::push_heap(heap.begin(), heap.end());
+                } else if (dist_sq < heap.front().dist){
+                    std::pop_heap(heap.begin(), heap.end());
+                    heap.back() = PointType_with_dist(root->point, dist_sq);
+                    std::push_heap(heap.begin(), heap.end());
                 }
             }
         }
 
-        KD_TREE_NODE *first_branch = nullptr;
-        KD_TREE_NODE *second_branch = nullptr;
-
         float axis_dist = 0.0f;
-        if (root->division_axis == 0){
-            axis_dist = point.x - root->point.x;
-        } else if (root->division_axis == 1) {
-            axis_dist = point.y - root->point.y;
-        } else {
-            axis_dist = point.z - root->point.z;
+        if (root->division_axis == 0) axis_dist = point.x - root->point.x;
+        else if (root->division_axis == 1) axis_dist = point.y - root->point.y;
+        else axis_dist = point.z - root->point.z;
+
+        KD_TREE_NODE *first_child = (axis_dist < 0.0f) ? root->left_child_ptr : root->right_child_ptr;
+        KD_TREE_NODE *second_child = (axis_dist < 0.0f) ? root->right_child_ptr : root->left_child_ptr;
+        
+        const float first_box_sq = calc_box_dist_sq(first_child, point);
+        if (first_box_sq <= max_dist_sq && (static_cast<int>(heap.size()) < k_nearest || first_box_sq < heap.front().dist)){
+            Search(first_child, k_nearest, point, heap, max_dist_sq);
         }
 
-        if (axis_dist < 0.0f){
-            first_branch = root->left_child_ptr;
-            second_branch = root->right_child_ptr;
-        } else {
-            first_branch = root->right_child_ptr;
-            second_branch = root->left_child_ptr;
-        }
-
-        // Search the primary branch
-        Search(first_branch, k_nearest, point, q, max_dist);
-
-        // Prune the second branch using AABB bounding-box distance
-        float box_dist = calc_box_dist(second_branch, point);
-        if (static_cast<int>(q.size()) < k_nearest || box_dist < q.top().dist){
-            Search(second_branch, k_nearest, point, q, max_dist);
+        const float second_box_sq = calc_box_dist_sq(second_child, point);
+        if (second_box_sq <= max_dist_sq && (static_cast<int>(heap.size()) < k_nearest || second_box_sq < heap.front().dist)){
+            Search(second_child, k_nearest, point, heap, max_dist_sq);
         }
     }
 
@@ -306,6 +302,7 @@ namespace sar_core{
 
         //checks that invalid/deleted point ratio exceeds alpha_del (0.5) and that left or right child size exceeds alpha_bal (0.6) * total size
         int total_size = (*root)->TreeSize;
+        if (total_size < 10) return; // Skip rebalancing for small subtrees
         int invalid_size = (*root)->invalid_point_num;
 
         bool need_rebalance = false;
@@ -369,16 +366,30 @@ namespace sar_core{
     }                                                                                                                                                                                                
                                                                                                                                                                                                      
     int KD_TREE::Add_Points(PointVector &point_cloud, bool downsample_search) {
-        (void)downsample_search;
         if (point_cloud.empty()) return 0;                                                                                             
         int initial_valid = valid_num_;                                                                                                                                                              
                                                                                                                                                                                                      
-        for (size_t i = 0; i < point_cloud.size(); ++i) {                                                                                                                                            
-            Add_by_point(&root_, point_cloud[i], true, 0);                                                                                                                                           
-        }                                                                                                                                                                                            
-                                                                                                                                                                                                     
-        valid_num_ = (root_ != nullptr) ? (root_->TreeSize - root_->invalid_point_num) : 0;                                                                                                          
-        return valid_num_ - initial_valid;                                                                                                                                                           
+        const float min_sep = 0.5f * downsample_size_;
+        PointVector nearest_pts;
+        std::vector<float> nearest_dists;
+        nearest_pts.reserve(1);
+        nearest_dists.reserve(1);
+        
+        for (size_t i = 0; i < point_cloud.size(); ++i) {
+            const auto &pt = point_cloud[i];
+            if (!std::isfinite(pt.x) || !std::isfinite(pt.y) || !std::isfinite(pt.z)) {
+                continue; // Skip invalid points
+            }
+            if (downsample_search && root_ != nullptr) {
+                Nearest_Search(pt, 1, nearest_pts, nearest_dists, min_sep);
+                if (!nearest_pts.empty() && nearest_dists[0] < min_sep) {
+                    continue; // Skip point if too close to existing point
+                }
+            }
+            Add_by_point(&root_, pt, true, 0);
+        }
+        valid_num_ = (root_ != nullptr) ? (root_->TreeSize - root_->invalid_point_num) : 0;
+        return valid_num_ - initial_valid; // Return number of new valid points added
     }                                                                                                                                                                                                
                                                                                                                                                                                                      
     bool KD_TREE::Box_overlap(const BoxPointType &box1, const BoxPointType &box2) {                                                                                                                  
