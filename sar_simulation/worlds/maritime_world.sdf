@@ -1,0 +1,136 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="default">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"></plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"></plugin>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"></plugin>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"></plugin>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"></plugin>
+
+    <!-- Geomagnetic field & Hokkaido Pelagic Sector Origin (Offshore Tomakomai/Hidaka, Hokkaido) -->
+    <magnetic_field>2.6e-05 -3.8e-06 -4.3e-05</magnetic_field>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>42.300000</latitude_deg>
+      <longitude_deg>141.500000</longitude_deg>
+      <elevation>0.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
+    <scene>
+      <ambient>0.55 0.62 0.70 1</ambient>
+      <background>0.12 0.18 0.26 1</background>
+      <sky></sky>
+      <grid>false</grid>
+      <shadows>true</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <pose>0 0 200 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.9 0.9 0.88 1</diffuse>
+      <specular>0.4 0.4 0.4 1</specular>
+      <direction>-0.4 0.2 -0.88</direction>
+    </light>
+
+    <!-- ================================================================== -->
+    <!-- Realistic Animated Gerstner Ocean Waves (4 km x 4 km at z = 0)     -->
+    <!-- Uses gz-sim-shader-param-system with GerstnerWaves GLSL shaders    -->
+    <!-- ================================================================== -->
+    <include>
+      <name>ocean_waves</name>
+      <pose>0 0 0 0 0 0</pose>
+      <uri>model://ocean_waves</uri>
+    </include>
+
+    <!-- ================================================================== -->
+    <!-- BOAT 1 (HOME / MOTHER VESSEL): fishing_boat at Origin (0, 0, 0)    -->
+    <!-- Equipped with Helipad Deck at z = 2.50m, GPS, AIS & Marine Radar   -->
+    <!-- ================================================================== -->
+    <include>
+      <name>mother_vessel_fishing_boat</name>
+      <pose>0 0 0 0 0 0</pose>
+      <uri>model://fishing_boat</uri>
+    </include>
+
+    <!-- ================================================================== -->
+    <!-- Holybro x500 Scout UAV — Perched on Mother Vessel Helipad Deck     -->
+    <!-- ================================================================== -->
+    <include>
+      <name>x500</name>
+      <pose>0 0 2.58 0 0 0</pose>
+      <uri>model://x500_mono_cam_down</uri>
+    </include>
+
+    <!-- ================================================================== -->
+    <!-- BOAT 2 (NEIGHBOR AIS VESSEL #1): 62m Jensen-Class Stern Trawler    -->
+    <!-- Positioned 220m West, 260m North of Mother Vessel                  -->
+    <!-- ================================================================== -->
+    <include>
+      <name>ais_vessel_jensen_trawler</name>
+      <pose>-220 260 0 0 0 0.52</pose>
+      <uri>model://jensen_trawler</uri>
+    </include>
+
+    <!-- ================================================================== -->
+    <!-- BOAT 3 (NEIGHBOR AIS VESSEL #2): Commercial Fishing Trawler        -->
+    <!-- Positioned 280m East, 190m South of Mother Vessel                  -->
+    <!-- ================================================================== -->
+    <include>
+      <name>ais_vessel_trawler</name>
+      <pose>280 -190 0 0 0 -1.10</pose>
+      <uri>model://trawler</uri>
+    </include>
+
+    <!-- ================================================================== -->
+    <!-- Pelagic Fish Schools (Visual Only for Aerial Camera Detection)     -->
+    <!-- Not detected by marine radar; discovered by x500 vision model      -->
+    <!-- ================================================================== -->
+    <model name="pelagic_school_alpha">
+      <static>true</static>
+      <pose>160 180 0.05 0 0 0</pose>
+      <link name="link">
+        <visual name="school_shimmer">
+          <geometry>
+            <cylinder>
+              <radius>18.0</radius>
+              <length>0.12</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.10 0.48 0.52 0.85</ambient>
+            <diffuse>0.14 0.62 0.66 0.85</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="pelagic_school_bravo">
+      <static>true</static>
+      <pose>-140 -210 0.05 0 0 0</pose>
+      <link name="link">
+        <visual name="school_shimmer">
+          <geometry>
+            <cylinder>
+              <radius>22.0</radius>
+              <length>0.12</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.10 0.48 0.52 0.85</ambient>
+            <diffuse>0.14 0.62 0.66 0.85</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

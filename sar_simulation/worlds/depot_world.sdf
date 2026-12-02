@@ -1,0 +1,315 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="default">
+    <!-- Physics and System Plugins -->
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"></plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"></plugin>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"></plugin>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"></plugin>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"></plugin>
+
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>47.397742</latitude_deg>
+      <longitude_deg>8.545594</longitude_deg>
+      <elevation>488.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+    <scene>
+      <grid>false</grid>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+      <shadows>true</shadows>
+      <sky></sky>
+    </scene>
+
+    <!-- Environment Setup -->
+    <light type="directional" name="sun">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.5 0.5 0.5 1</specular>
+      <direction>-0.5 0.1 -0.4</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <mesh>
+              <uri>file:///home/inigo/ros2_ws/sar_simulation/models/tiled_plane.obj</uri>
+            </mesh>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <mesh>
+              <uri>file:///home/inigo/ros2_ws/sar_simulation/models/tiled_plane.obj</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.1 0.1 0.1 1</specular>
+            <pbr>
+              <metal>
+                <albedo_map>/home/inigo/ros2_ws/sar_simulation/textures/gravel_concrete_8k/textures/gravel_concrete_diff_8k.png</albedo_map>
+                <normal_map>/home/inigo/ros2_ws/sar_simulation/textures/gravel_concrete_8k/textures/gravel_concrete_nor_gl_8k.png</normal_map>
+                <roughness_map>/home/inigo/ros2_ws/sar_simulation/textures/gravel_concrete_8k/textures/gravel_concrete_rough_8k.png</roughness_map>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- GLTF/GLB Asphalt Road Segments -->
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_0</name>
+        <pose>42.465900 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_1</name>
+        <pose>27.550300 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_2</name>
+        <pose>12.634700 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_3</name>
+        <pose>-2.280900 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_4</name>
+        <pose>-17.196500 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_5</name>
+        <pose>-32.112100 -28.918600 0.077216 0 0 -1.566790</pose>
+    </include>
+    <include>
+        <uri>model://road__avenue__street</uri>
+        <name>asphalt_road_6</name>
+        <pose>-42.387900 -28.900000 0.077216 0 0 -1.566790</pose>
+    </include>
+
+    <!-- Gazebo Fuel Depot Model -->
+    <include>
+      <name>depot</name>
+      <pose>-20 -10 0.1 0 0 0</pose>
+      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Depot</uri>
+    </include>
+
+    <!-- Drone -->
+    <include>
+      <name>x500</name>
+      <pose>-31.735100 -10.158000 0.114215 0 0 0.004494</pose>
+      <uri>model://x500_mono_cam_down</uri>
+    </include>
+
+    <!-- ASSETS -->
+    <include>
+        <uri>model://SUV</uri>
+        <name>SUV1</name>
+        <pose>44.004500 -31.499700 0.000000 0 0 -3.138570</pose>
+    </include>
+    <include>
+        <uri>model://SUV</uri>
+        <name>SUV2</name>
+        <pose>6 -27 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://SUV</uri>
+        <name>SUV3</name>
+        <pose>25 -27 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Pickup</uri>
+        <name>pickup</name>
+        <pose>3.401240 -31.350800 0.000000 0 0 3.139780</pose>
+    </include>
+    <include>
+        <uri>model://Hatchback</uri>
+        <name>hatchback</name>
+        <pose>24.220300 -31.545600 0.000000 0 0 3.140960</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP1</name>
+        <pose>-45 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP2</name>
+        <pose>-30 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP3</name>
+        <pose>-15 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP4</name>
+        <pose>0 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP5</name>
+        <pose>15 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP6</name>
+        <pose>30 -23 0 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Lamp_Post</uri>
+        <name>LAMP7</name>
+        <pose>45 -23 0 0 0 0</pose>
+    </include>
+
+    <!-- MAIN CONTAINER STACK -->
+    <include>
+        <uri>model://container_pack</uri>
+        <name>container_stack</name>
+        <pose>-16.720600 26.117500 -0.189984 1.570780 -0.004466 -1.565930</pose>
+    </include>
+
+    <!-- ASIA BUILDING -->
+    <include>
+        <uri>model://asia_building</uri>
+        <name>asia_building_0</name>
+        <pose>27.929900 -5.688670 0.000000 0 0 0</pose>
+    </include>
+
+    <!-- NEW BATCH ASSETS -->
+    <include>
+        <uri>model://aperture_truck__container_pack</uri>
+        <name>inspect_aperture</name>
+        <pose>-37.941200 -10.368000 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://zil_133540</uri>
+        <name>inspect_zil</name>
+        <pose>-22.266800 9.200450 0.000000 0 0 -1.578650</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_0</name>
+        <pose>25.732800 26.112100 0.000000 0 0 0</pose>
+    </include>
+    <!-- OAK TREE CIRCLE -->
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_1</name>
+        <pose>16.886500 20.802000 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_2</name>
+        <pose>-14.446800 -38.423200 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_3</name>
+        <pose>26.220000 34.010000 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_4</name>
+        <pose>31.393900 26.913100 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_5</name>
+        <pose>-45.831700 -37.367900 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_6</name>
+        <pose>19.367800 -38.878000 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_7</name>
+        <pose>37.738900 -38.317400 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_8</name>
+        <pose>35.051200 30.990000 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_9</name>
+        <pose>26.220000 20.657900 0.000000 0 0 0</pose>
+    </include>
+    <include>
+        <uri>model://Oak_Tree</uri>
+        <name>oak_tree_10</name>
+        <pose>34.525100 21.910600 0.000000 0 0 0</pose>
+    </include>
+
+    <!-- EXTRA 20 OAK TREES FOR PARK -->
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_11</name>
+        <pose>42.572700 35.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_12</name>
+        <pose>15.934100 29.996700 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_13</name>
+        <pose>1.994670 -38.076100 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_14</name>
+        <pose>30.000000 44.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_15</name>
+        <pose>30.000000 38.321600 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_16</name>
+        <pose>33.000000 35.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_17</name>
+        <pose>39.306100 31.216500 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_18</name>
+        <pose>25.645400 41.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_19</name>
+        <pose>33.000000 44.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_20</name>
+        <pose>23.997300 47.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_21</name>
+        <pose>36.000000 35.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_22</name>
+        <pose>17.447100 38.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_23</name>
+        <pose>36.000000 46.023400 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_24</name>
+        <pose>-30.898700 -38.090700 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_25</name>
+        <pose>43.488300 47.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_26</name>
+        <pose>42.163900 25.005000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_27</name>
+        <pose>43.469400 38.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_28</name>
+        <pose>39.000000 41.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_29</name>
+        <pose>39.000000 44.000000 0.000000 0 0 0</pose></include>
+    <include><uri>model://Oak_Tree</uri><name>oak_tree_30</name>
+        <pose>18.747500 47.000000 0.000000 0 0 0</pose></include>
+
+  </world>
+</sdf>

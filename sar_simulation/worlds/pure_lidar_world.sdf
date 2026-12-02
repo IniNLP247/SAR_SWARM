@@ -1,0 +1,909 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="default">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"></plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"></plugin>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"></plugin>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"></plugin>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"></plugin>
+
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>47.397742</latitude_deg>
+      <longitude_deg>8.545594</longitude_deg>
+      <elevation>488.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+    
+    <light type="directional" name="sun">
+      <pose>0 0 100 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.3 0.5 0.3 1</ambient>
+            <diffuse>0.3 0.5 0.3 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Drone -->
+    <include>
+      <name>x500</name>
+      <pose>0 0 0.1 0 0 0</pose>
+      <uri>model://x500_mono_cam_down</uri>
+    </include>
+
+    <model name="cylinder_0">
+      <static>true</static>
+      <pose>5.577071938315349 -18.99956979109332 3.616053690744114 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.49252052285838344</radius><length>7.232107381488228</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.49252052285838344</radius><length>7.232107381488228</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_1">
+      <static>true</static>
+      <pose>9.458848566560498 7.06797949691645 2.9346941631470806 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9245256973933917</radius><length>5.869388326294161</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9245256973933917</radius><length>5.869388326294161</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_2">
+      <static>true</static>
+      <pose>-3.123127212589182 -18.808111222477187 5.026776440516812 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.4530465823625223</radius><length>10.053552881033625</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.4530465823625223</radius><length>10.053552881033625</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_3">
+      <static>true</static>
+      <pose>-18.938561212645453 -12.04649397253406 5.224707403016083 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.7549191064456662</radius><length>10.449414806032166</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.7549191064456662</radius><length>10.449414806032166</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_4">
+      <static>true</static>
+      <pose>-11.182375118372132 3.5706273550363505 2.532493798390305 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.8666013196744786</radius><length>5.06498759678061</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.8666013196744786</radius><length>5.06498759678061</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_5">
+      <static>true</static>
+      <pose>12.232770073312317 7.925575799529074 3.2773974990589076 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.5381753615625943</radius><length>6.554794998117815</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.5381753615625943</radius><length>6.554794998117815</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_6">
+      <static>true</static>
+      <pose>18.288522888271245 -6.5362181954949286 2.98358188416732 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.3649220903661035</radius><length>5.96716376833464</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.3649220903661035</radius><length>5.96716376833464</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_7">
+      <static>true</static>
+      <pose>13.89977465389839 4.1490412546756446 6.14865893346909 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.8649897912920661</radius><length>12.29731786693818</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.8649897912920661</radius><length>12.29731786693818</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_8">
+      <static>true</static>
+      <pose>1.4491236581880287 18.924630559174823 5.260203156366135 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.5649740640458474</radius><length>10.52040631273227</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.5649740640458474</radius><length>10.52040631273227</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_9">
+      <static>true</static>
+      <pose>13.176186570119796 4.740790094569842 5.386760726283811 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9031948302175441</radius><length>10.773521452567621</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9031948302175441</radius><length>10.773521452567621</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_10">
+      <static>true</static>
+      <pose>8.18287344859694 -18.16702465377351 3.9469398180105357 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.4595287929560828</radius><length>7.8938796360210715</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.4595287929560828</radius><length>7.8938796360210715</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_11">
+      <static>true</static>
+      <pose>-16.8083209230549 -10.688364545558793 3.8898680155504604 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.3707010005868104</radius><length>7.779736031100921</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.3707010005868104</radius><length>7.779736031100921</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_12">
+      <static>true</static>
+      <pose>5.427377770576008 -5.406712841196629 3.5475351538574387 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.5591266769818178</radius><length>7.095070307714877</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.5591266769818178</radius><length>7.095070307714877</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_13">
+      <static>true</static>
+      <pose>-9.320887118035465 17.46618350849976 5.5456550283349415 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.7536247696726155</radius><length>11.091310056669883</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.7536247696726155</radius><length>11.091310056669883</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_14">
+      <static>true</static>
+      <pose>-13.15445407207612 9.165071918013968 4.397277208788239 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.41438174563334984</radius><length>8.794554417576478</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.41438174563334984</radius><length>8.794554417576478</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_15">
+      <static>true</static>
+      <pose>19.58093402546381 5.599990394163715 5.923071254949373 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.6898648206422524</radius><length>11.846142509898746</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.6898648206422524</radius><length>11.846142509898746</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_16">
+      <static>true</static>
+      <pose>13.714076807592384 11.039996461849793 2.6605012195201887 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.46033365037487306</radius><length>5.321002439040377</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.46033365037487306</radius><length>5.321002439040377</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_17">
+      <static>true</static>
+      <pose>-7.381878077636724 -9.29036496097189 7.214548571675272 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.4476879905104285</radius><length>14.429097143350544</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.4476879905104285</radius><length>14.429097143350544</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_18">
+      <static>true</static>
+      <pose>15.054705058906755 -7.412884768060884 4.478159505303321 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.758807065706416</radius><length>8.956319010606641</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.758807065706416</radius><length>8.956319010606641</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_19">
+      <static>true</static>
+      <pose>16.58190358962174 -1.6459258965040462 3.7331375384699172 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.4854161165486367</radius><length>7.4662750769398345</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.4854161165486367</radius><length>7.4662750769398345</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_20">
+      <static>true</static>
+      <pose>2.4547253665260307 -9.49033565908259 6.9891144180123845 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.7092101931564783</radius><length>13.978228836024769</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.7092101931564783</radius><length>13.978228836024769</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_21">
+      <static>true</static>
+      <pose>-4.023979794384109 -11.227169633708666 5.047631468382322 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9982763245465771</radius><length>10.095262936764644</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9982763245465771</radius><length>10.095262936764644</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_22">
+      <static>true</static>
+      <pose>-16.363623513048246 -18.115344983010615 5.63723020851545 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.3767543912454614</radius><length>11.2744604170309</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.3767543912454614</radius><length>11.2744604170309</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_23">
+      <static>true</static>
+      <pose>11.683174574518564 -3.1136013280126384 4.408096432532684 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.34446939430636997</radius><length>8.816192865065368</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.34446939430636997</radius><length>8.816192865065368</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_24">
+      <static>true</static>
+      <pose>19.84485520960387 1.1645738039654816 6.80389851117249 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9797548643295326</radius><length>13.60779702234498</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9797548643295326</radius><length>13.60779702234498</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_25">
+      <static>true</static>
+      <pose>-19.540759122287213 8.828872774407785 5.184851652043976 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.7771972583186023</radius><length>10.369703304087952</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.7771972583186023</radius><length>10.369703304087952</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_26">
+      <static>true</static>
+      <pose>-9.326992401898288 5.638471943192322 4.673826253345525 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.37808652151711347</radius><length>9.34765250669105</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.37808652151711347</radius><length>9.34765250669105</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_27">
+      <static>true</static>
+      <pose>-1.8510517468317431 18.152637100843208 3.8169452537554536 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9130970582647358</radius><length>7.633890507510907</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9130970582647358</radius><length>7.633890507510907</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_28">
+      <static>true</static>
+      <pose>0.023444522011931923 -12.853924778794745 6.852592849183835 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.9388394875413744</radius><length>13.70518569836767</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.9388394875413744</radius><length>13.70518569836767</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="cylinder_29">
+      <static>true</static>
+      <pose>-8.062208342054685 5.557979794640207 3.264196342748174 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.7262791480067206</radius><length>6.528392685496348</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.7262791480067206</radius><length>6.528392685496348</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient>
+            <diffuse>0.6 0.4 0.2 1</diffuse>
+            <pbr>
+                <metal>
+                  <albedo_map>materials/textures/checkerboard.png</albedo_map>
+                  <roughness>0.5</roughness>
+                  <metalness>0.0</metalness>
+                </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+</world>
+</sdf>
